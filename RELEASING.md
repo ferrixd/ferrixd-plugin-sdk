@@ -43,11 +43,17 @@ exists, so the first version needs a token:
    packages without a one-time password. Give both a short lifetime, and save
    them as the secrets above.
 2. Set both variables to `true` and publish the release.
-3. In the settings of the two crates and of the npm package, add a trusted
-   publisher: GitHub, repository `ferrixd/ferrixd-plugin-sdk`, workflow
-   `release.yml`, and the environment from the table.
-4. Delete the two secrets and revoke the tokens. The workflow uses trusted
-   publishing whenever the secret is missing.
+3. In the settings of the two crates, add a trusted publisher: GitHub,
+   repository `ferrixd/ferrixd-plugin-sdk`, workflow `release.yml`,
+   environment `crates-io`. Delete `CARGO_REGISTRY_TOKEN` and revoke it.
+4. For npm, do the same with the environment `npm` **when the next release is
+   ready**: npm drops a trusted publisher that has not published within two
+   days. Under *Allowed actions*, select `npm publish`; by default only staged
+   publishing is allowed
+   ([npm's documentation](https://docs.npmjs.com/trusted-publishers)). Then
+   delete `NPM_TOKEN`, revoke it, and publish the release.
+
+The workflow uses trusted publishing whenever the secret is missing.
 
 To approve each publication by hand, add required reviewers to the two
 environments (*Settings → Environments*).

@@ -208,13 +208,16 @@ jobs:
           git -c http.extraheader="AUTHORIZATION: basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
           git checkout -q --detach FETCH_HEAD
           git log -1 --oneline
-      - uses: dtolnay/rust-toolchain@stable
+      # This job can log in to crates.io: only GitHub's and Rust's own code
+      # runs in it, the latter at a fixed commit.
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
       - name: Check the packages
         run: scripts/publish-packages.sh crates --dry-run
       - name: Log in with trusted publishing
         id: auth
         if: github.event_name == 'release' && env.HAS_TOKEN != 'true'
-        uses: rust-lang/crates-io-auth-action@v1
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
       - name: Publish
         if: github.event_name == 'release'
         env:

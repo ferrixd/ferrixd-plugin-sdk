@@ -37,7 +37,7 @@ case "$kind" in
     for crate in ferrixd-plugin ferrix-mockhost; do
       if [ -n "$dry" ]; then
         cargo publish --dry-run --locked -p "$crate"
-      elif published "https://static.crates.io/crates/$crate/$version/download"; then
+      elif published "https://crates.io/api/v1/crates/$crate/$version"; then
         echo "$crate $version is already on crates.io"
       else
         cargo publish --locked -p "$crate"
