@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pack each SDK (with LICENSE and spec/abi.json) and the demo plugins built by
+# Pack each SDK (with the licenses and spec/abi.json) and the demo plugins built by
 # scripts/test-all.sh into release archives under the given directory.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -12,7 +12,7 @@ pack() { # archive name, paths...
   local name=$1
   shift
   mkdir -p "$STAGE/$name"
-  cp LICENSE "$STAGE/$name/"
+  cp LICENSE-MIT LICENSE-APACHE "$STAGE/$name/"
   mkdir -p "$STAGE/$name/spec" && cp spec/abi.json "$STAGE/$name/spec/"
   for p in "$@"; do
     mkdir -p "$STAGE/$name/$(dirname "$p")"
@@ -43,6 +43,6 @@ for lang in rust c cpp zig go assemblyscript nim d odin c3; do
 done
 [ $missing = 0 ] || exit 1
 mkdir -p "$STAGE/demo-plugins"
-cp LICENSE examples/README.md build/demo_*.wasm "$STAGE/demo-plugins/"
+cp LICENSE-MIT LICENSE-APACHE examples/README.md build/demo_*.wasm "$STAGE/demo-plugins/"
 tar czf "$OUT/demo-plugins.tar.gz" -C "$STAGE" demo-plugins
 ls -l "$OUT"

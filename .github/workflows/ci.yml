@@ -29,6 +29,9 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo clippy --target wasm32-unknown-unknown -p ferrixd-plugin -p demo-rust -- -D warnings
+      # What a release would upload to crates.io and npm.
+      - run: scripts/publish-packages.sh crates --dry-run
+      - run: scripts/publish-packages.sh npm --dry-run
 
   sdks:
     runs-on: ubuntu-24.04

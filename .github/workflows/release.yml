@@ -4,9 +4,12 @@ name: release
 # that the tag matches the versions in the repository, runs the full SDK test
 # suite, builds ferrix-mockhost for four platforms, packs every SDK and the
 # demo plugins, attaches all of it with SHA-256 checksums to that release and
-# tags the Go module (`go/vX.Y.Z`). See RELEASING.md.
+# tags the Go module (`go/vX.Y.Z`). Then it publishes the Rust crates to
+# crates.io and the AssemblyScript package to npm, once the repository
+# variables PUBLISH_CRATES and PUBLISH_NPM are `true`. See RELEASING.md.
 #
-# `workflow_dispatch` runs the same builds as a dry run: nothing is uploaded.
+# `workflow_dispatch` runs the same builds as a dry run: nothing is uploaded,
+# and the packages are only checked.
 
 on:
   release:
@@ -123,7 +126,7 @@ jobs:
           mkdir -p dist
           name=ferrix-mockhost-${{ matrix.target }}
           mkdir "$name"
-          cp LICENSE tools/mockhost/README.md "$name/"
+          cp LICENSE-MIT LICENSE-APACHE tools/mockhost/README.md "$name/"
           if [ "$RUNNER_OS" = Windows ]; then
             cp target/release/ferrix-mockhost.exe "$name/"
             "$name/ferrix-mockhost.exe" --version
@@ -172,3 +175,87 @@ jobs:
           else
             gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/go/$GITHUB_REF_NAME" -f sha="$GITHUB_SHA"
           fi
+
+  # The registry jobs run last: a published version can never be replaced.
+  # Each skips what the registry already has, so a re-run is safe.
+  crates-io:
+    name: crates.io
+    needs: [sdks, mockhost, publish]
+    # A dry run skips `publish`; a real release needs it to have succeeded.
+    if: >-
+      !cancelled() && needs.sdks.result == 'success' && needs.mockhost.result == 'success' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (needs.publish.result == 'success' && !github.event.release.prerelease && vars.PUBLISH_CRATES == 'true'))
+    runs-on: ubuntu-24.04
+    environment: ${{ github.event_name == 'release' && 'crates-io' || '' }}
+    permissions:
+      contents: read
+      id-token: write # trusted publishing
+    env:
+      # Only the first publication needs a token (see RELEASING.md).
+      HAS_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN != '' }}
+    steps:
+      # The repository uses SHA-256 object IDs; actions/checkout initialises
+      # a SHA-1 repository and cannot fetch them.
+      - name: Check out
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          git -c http.extraheader="AUTHORIZATION: basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+          git log -1 --oneline
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check the packages
+        run: scripts/publish-packages.sh crates --dry-run
+      - name: Log in with trusted publishing
+        id: auth
+        if: github.event_name == 'release' && env.HAS_TOKEN != 'true'
+        uses: rust-lang/crates-io-auth-action@v1
+      - name: Publish
+        if: github.event_name == 'release'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN || steps.auth.outputs.token }}
+        run: scripts/publish-packages.sh crates
+
+  npm:
+    name: npm
+    needs: [sdks, mockhost, publish]
+    if: >-
+      !cancelled() && needs.sdks.result == 'success' && needs.mockhost.result == 'success' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (needs.publish.result == 'success' && !github.event.release.prerelease && vars.PUBLISH_NPM == 'true'))
+    runs-on: ubuntu-24.04
+    environment: ${{ github.event_name == 'release' && 'npm' || '' }}
+    permissions:
+      contents: read
+      id-token: write # trusted publishing
+    steps:
+      # The repository uses SHA-256 object IDs; actions/checkout initialises
+      # a SHA-1 repository and cannot fetch them.
+      - name: Check out
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          git -c http.extraheader="AUTHORIZATION: basic $auth" fetch -q --depth=1 origin "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+          git log -1 --oneline
+      # Trusted publishing needs npm 11.5.1 or later, which Node 24 brings.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Check the package
+        run: scripts/publish-packages.sh npm --dry-run
+      - name: Publish
+        if: github.event_name == 'release'
+        env:
+          # Empty once trusted publishing is set up: npm then uses that.
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: scripts/publish-packages.sh npm

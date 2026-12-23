@@ -16,4 +16,5 @@ ferrix-mockhost wire-start tinygo-plugin.wasm
 See the [ferrixd-plugin-sdk](https://github.com/ferrixd/ferrixd-plugin-sdk)
 repository for the SDKs and the documentation of every command.
 
-License: GPL-3.0-or-later.
+Licensed under either of [Apache License, Version 2.0](https://github.com/ferrixd/ferrixd-plugin-sdk/blob/main/LICENSE-APACHE) or
+[MIT license](https://github.com/ferrixd/ferrixd-plugin-sdk/blob/main/LICENSE-MIT) at your option.
