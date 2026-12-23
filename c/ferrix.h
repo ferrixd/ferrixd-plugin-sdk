@@ -28,7 +28,7 @@
  * payloads are `ferrix_str` views (pointer + length, not NUL-terminated);
  * `ferrix_json_string` decodes one into a NUL-terminated buffer.
  *
- * Licensed GPL-3.0-or-later, like the rest of ferrixd-plugin-sdk.
+ * Licensed under MIT OR Apache-2.0, like the rest of ferrixd-plugin-sdk.
  */
 #ifndef FERRIX_H
 #define FERRIX_H

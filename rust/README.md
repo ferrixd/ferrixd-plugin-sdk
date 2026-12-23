@@ -27,4 +27,5 @@ SDKs for nine other languages, the ABI summary and the full demo plugin are
 in the [ferrixd-plugin-sdk](https://github.com/ferrixd/ferrixd-plugin-sdk)
 repository.
 
-License: GPL-3.0-or-later.
+Licensed under either of [Apache License, Version 2.0](https://github.com/ferrixd/ferrixd-plugin-sdk/blob/main/LICENSE-APACHE) or
+[MIT license](https://github.com/ferrixd/ferrixd-plugin-sdk/blob/main/LICENSE-MIT) at your option.

@@ -14,10 +14,53 @@ starts [`release.yml`](.github/workflows/release.yml), which:
    Rust SDK as its packaged `.crate`),
    `demo-plugins.tar.gz` and `SHA256SUMS` to the release;
 5. tags the Go module as `go/vX.Y.Z` (it lives in `go/`, so
-   `go get github.com/ferrixd/ferrixd-plugin-sdk/go@vX.Y.Z` needs that tag).
+   `go get github.com/ferrixd/ferrixd-plugin-sdk/go@vX.Y.Z` needs that tag);
+6. publishes `ferrixd-plugin` and `ferrix-mockhost` to crates.io and the
+   AssemblyScript package `ferrixd-plugin` to npm, if
+   [that is switched on](#publishing-to-cratesio-and-npm).
 
 A `workflow_dispatch` run of the workflow builds everything without
 uploading anything: use it as a dry run.
+
+## Publishing to crates.io and npm
+
+Each registry has its own switch, a repository variable (*Settings → Secrets
+and variables → Actions → Variables*). Without it the release skips that
+registry. Pre-releases are never published there.
+
+| | crates.io | npm |
+|---|---|---|
+| Variable, set to `true` | `PUBLISH_CRATES` | `PUBLISH_NPM` |
+| Secret for the first version | `CARGO_REGISTRY_TOKEN` | `NPM_TOKEN` |
+| GitHub environment of the job | `crates-io` | `npm` |
+
+Both registries support *trusted publishing*: GitHub vouches for the
+workflow, and no token is stored. It can only be set up for a package that
+exists, so the first version needs a token:
+
+1. Create a crates.io token with the scopes `publish-new` and
+   `publish-update`, and an npm granular access token that may publish new
+   packages without a one-time password. Give both a short lifetime, and save
+   them as the secrets above.
+2. Set both variables to `true` and publish the release.
+3. In the settings of the two crates, add a trusted publisher: GitHub,
+   repository `ferrixd/ferrixd-plugin-sdk`, workflow `release.yml`,
+   environment `crates-io`. Delete `CARGO_REGISTRY_TOKEN` and revoke it.
+4. For npm, do the same with the environment `npm` **when the next release is
+   ready**: npm drops a trusted publisher that has not published within two
+   days. Under *Allowed actions*, select `npm publish`; by default only staged
+   publishing is allowed
+   ([npm's documentation](https://docs.npmjs.com/trusted-publishers)). Then
+   delete `NPM_TOKEN`, revoke it, and publish the release.
+
+The workflow uses trusted publishing whenever the secret is missing.
+
+To approve each publication by hand, add required reviewers to the two
+environments (*Settings → Environments*).
+
+A published version can be yanked or deprecated but not replaced. If a job
+fails half-way, re-run it: `scripts/publish-packages.sh` skips what the
+registry already has.
 
 ## Checklist
 
@@ -33,17 +76,12 @@ $EDITOR CHANGELOG.md
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 eval "$(scripts/install-toolchains.sh)" && STRICT=1 scripts/test-all.sh
-cargo publish --dry-run -p ferrixd-plugin
-cargo publish --dry-run -p ferrix-mockhost
+scripts/publish-packages.sh crates --dry-run
+scripts/publish-packages.sh npm --dry-run
 
 # 4. Merge to main, then publish the release (this tags main's HEAD).
 gh release create vX.Y.Z --title "ferrixd-plugin-sdk vX.Y.Z" \
   --notes-file <(awk '/^## \[X.Y.Z\]/{f=1;next} /^## \[|^\[/{f=0} f' CHANGELOG.md)
-
-# 5. Optional: publish the packages (needs your registry credentials).
-cargo publish -p ferrixd-plugin
-cargo publish -p ferrix-mockhost
-(cd assemblyscript && npm publish)
 ```
 
 ## Versioning

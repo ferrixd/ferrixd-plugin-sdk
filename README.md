@@ -33,7 +33,7 @@ The demo plugin and what it does is described in
 Release `.tar.gz`/`.zip` files on the
 [releases page](https://github.com/ferrixd/ferrixd-plugin-sdk/releases)
 carry each SDK, `ferrix-mockhost` binaries and the prebuilt demo plugins.
-Package managers:
+Package managers (crates.io and npm from 1.1.0 on):
 
 | Language | Install |
 |----------|---------|
@@ -182,4 +182,15 @@ The SDKs follow semantic versioning and target ferrixd plugin ABI 4
 
 ## License
 
-GPL-3.0-or-later, like ferrixd.
+Licensed under either of
+
+- Apache License, Version 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+- MIT license ([LICENSE-MIT](LICENSE-MIT))
+
+at your option, like ferrixd. Version 1.0.0 was released under
+GPL-3.0-or-later.
+
+Unless you explicitly state otherwise, any contribution intentionally
+submitted for inclusion in the work by you, as defined in the Apache-2.0
+license, shall be dual licensed as above, without any additional terms or
+conditions.

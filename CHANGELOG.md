@@ -6,12 +6,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-23
+
+### Added
+
+- **Releases can publish to crates.io** (`ferrixd-plugin`, `ferrix-mockhost`)
+  **and npm** (`ferrixd-plugin`) by themselves. Each registry is switched on
+  with a repository variable; see [RELEASING.md](RELEASING.md).
+
 ### Changed
 
+- **The license is now MIT OR Apache-2.0**, as ferrixd's, instead of
+  GPL-3.0-or-later. A plugin built with the SDK can be given to others under
+  terms of your choice. 1.0.0 stays under the license it was released with.
 - The project moved to the `ferrixd` GitHub organization. The Go module path
   is now `github.com/ferrixd/ferrixd-plugin-sdk/go`; the `go/v1.0.0` tag still
   declares the old path `github.com/JosunLP/ferrixd-plugin-sdk/go`, so the new
-  path resolves from the next release on.
+  path resolves from this release on.
 
 ## [1.0.0] — 2026-12-14
 
@@ -47,5 +58,6 @@ scenario that every SDK's demo plugin passes.
 - Targets ferrixd plugin ABI 4, which ferrixd has provided since 1.4.0;
   written and tested against the ABI reference of ferrixd 1.8.0.
 
-[Unreleased]: https://github.com/ferrixd/ferrixd-plugin-sdk/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/ferrixd/ferrixd-plugin-sdk/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/ferrixd/ferrixd-plugin-sdk/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/ferrixd/ferrixd-plugin-sdk/releases/tag/v1.0.0
