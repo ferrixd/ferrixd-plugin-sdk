@@ -6,6 +6,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- The actions in the workflows that build and publish the SDK are pinned to
+  commits, and Dependabot proposes updates (#5).
+
 ## [1.1.0] — 2026-12-23
 
 ### Added
