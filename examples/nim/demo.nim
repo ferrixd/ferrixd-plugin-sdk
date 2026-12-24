@@ -50,8 +50,24 @@ proc onBotMessage(ev: Json) =
   let target = if channel.isString: channel.str else: ev["source"].str
   botSay(target, "echo: " & ev["text"].str, replyTo = ev["msgid"].str)
 
+# ABI 5 (ferrixd 1.16): messages that consist of tags only.
+proc onTagmsg(ev: Json): Verdict =
+  let reaction = ev["tags"]["+draft/react"].str
+  let badword = configOr("badword", "darn")
+  if badword.len > 0 and badword in reaction:
+    setReason("watch your language, " & ev["source"].str)
+    return Block
+  Allow
+
+# ABI 5 (ferrixd 1.16): the plugin's own bot came up or went away.
+proc onBotStatus(ev: Json) =
+  let state = if ev["connected"].toBool: " up" else: " down: " & ev["reason"].str("?")
+  kvSet("bot", ev["nick"].str & state)
+
 exportHook("ferrix_on_load", onLoad)
 exportHook("ferrix_on_message_v2", onMessage)
 exportHook("ferrix_on_join", onJoin)
 exportHook("ferrix_on_timer", onTimer)
 exportHook("ferrix_on_bot_message", onBotMessage)
+exportHook("ferrix_on_tagmsg", onTagmsg)
+exportHook("ferrix_on_bot_status", onBotStatus)

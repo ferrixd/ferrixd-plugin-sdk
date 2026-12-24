@@ -8,6 +8,8 @@ comptime {
     fx.exportHook("ferrix_on_join", onJoin);
     fx.exportHook("ferrix_on_timer", onTimer);
     fx.exportHook("ferrix_on_bot_message", onBotMessage);
+    fx.exportHook("ferrix_on_tagmsg", onTagmsg);
+    fx.exportHook("ferrix_on_bot_status", onBotStatus);
 }
 
 fn onLoad(ev: fx.Json) void {
@@ -69,4 +71,23 @@ fn onBotMessage(ev: fx.Json) void {
         .text = fx.fmt("echo: {s}", .{ev.get("text").str("")}),
         .reply_to = ev.get("msgid").string(),
     });
+}
+
+/// ABI 5 (ferrixd 1.16): messages that consist of tags only.
+fn onTagmsg(ev: fx.Json) fx.Verdict {
+    const reaction = ev.get("tags").get("+draft/react").str("");
+    const badword = fx.configOr("badword", "darn");
+    if (badword.len == 0 or !fx.contains(reaction, badword)) return .allow;
+    fx.setReason(fx.fmt("watch your language, {s}", .{ev.get("source").str("")}));
+    return .block;
+}
+
+/// ABI 5 (ferrixd 1.16): the plugin's own bot came up or went away.
+fn onBotStatus(ev: fx.Json) void {
+    const nick = ev.get("nick").str("");
+    const status = if (ev.get("connected").boolean() orelse false)
+        fx.fmt("{s} up", .{nick})
+    else
+        fx.fmt("{s} down: {s}", .{ nick, ev.get("reason").str("?") });
+    _ = fx.kvSet("bot", status);
 }

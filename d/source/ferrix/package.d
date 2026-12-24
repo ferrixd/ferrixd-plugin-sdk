@@ -1,5 +1,5 @@
 /++
- D SDK for ferrixd WASM plugins (ABI 4), for LDC in `-betterC` mode (no GC,
+ D SDK for ferrixd WASM plugins (ABI 5), for LDC in `-betterC` mode (no GC,
  no druntime, no libc, no WASI).
 
  ---
@@ -26,7 +26,7 @@ public import ferrix.raw;
 
 nothrow @nogc:
 
-enum int ABI = 4;
+enum int ABI = 5;
 enum int ALLOW = 0;
 enum int BLOCK = 1;
 

@@ -1,4 +1,4 @@
-// AssemblyScript SDK for ferrixd WASM plugins (ABI 4).
+// AssemblyScript SDK for ferrixd WASM plugins (ABI 5).
 //
 // In your entry file:
 //
@@ -18,7 +18,7 @@
 import * as raw from "./raw";
 export { raw };
 
-export const ABI: i32 = 4;
+export const ABI: i32 = 5;
 export const ALLOW: i32 = 0;
 export const BLOCK: i32 = 1;
 

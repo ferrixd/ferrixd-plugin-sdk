@@ -1,4 +1,4 @@
-## Nim SDK for ferrixd WASM plugins (ABI 4).
+## Nim SDK for ferrixd WASM plugins (ABI 5).
 ##
 ## .. code-block:: nim
 ##   import ferrix
@@ -13,7 +13,7 @@
 
 import std/strutils
 
-const abi* = 4
+const abi* = 5
 ## Largest payload `alloc` accepts; bigger ones fail open.
 const maxPayload* = 2 * 1024 * 1024
 

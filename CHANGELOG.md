@@ -6,6 +6,37 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.2.0] — 2026-12-24
+
+Support for plugin ABI 5, which ferrixd 1.16.0 introduces. Plugins built with
+1.0 or 1.1 keep working and need no change.
+
+### Added
+
+- **The two hooks of ABI 5**, in the specification, the mock host and the demo
+  plugin of every language. ABI 5 has no new host functions.
+  - `ferrix_on_tagmsg` sees messages that consist of tags only, such as
+    reactions, and can block them. Its `tags` object holds them by name, with
+    `null` for a tag without a value.
+  - `ferrix_on_bot_status` tells a plugin that its bot came up or was
+    disconnected, and why.
+- The conformance scenario has 18 more checks for them (71 in all).
+- `scripts/check-bindings.py` also compares the hooks and the ABI level (the
+  constants and the descriptions) of the mock host and the SDKs with `spec/abi.json`, which now lists the
+  ferrixd version that introduced each level.
+
+### Changed
+
+- `ferrix-mockhost` reports ABI 5 to `ferrix_on_load` and in `--version`, and
+  the ABI constant of every SDK is 5.
+
+### Compatibility
+
+- A plugin built with this version loads on ferrixd 1.4.0 and later. Servers
+  before 1.16.0 never call the two new hooks. Declare `abi = 5` in the
+  [manifest](https://ferrixd.github.io/ferrixd/reference/plugin-abi) only if
+  the plugin is useless without them, as an older server then refuses it.
+
 ### Security
 
 - The actions in the workflows that build and publish the SDK are pinned to
@@ -63,6 +94,7 @@ scenario that every SDK's demo plugin passes.
 - Targets ferrixd plugin ABI 4, which ferrixd has provided since 1.4.0;
   written and tested against the ABI reference of ferrixd 1.8.0.
 
-[Unreleased]: https://github.com/ferrixd/ferrixd-plugin-sdk/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/ferrixd/ferrixd-plugin-sdk/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/ferrixd/ferrixd-plugin-sdk/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/ferrixd/ferrixd-plugin-sdk/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/ferrixd/ferrixd-plugin-sdk/releases/tag/v1.0.0

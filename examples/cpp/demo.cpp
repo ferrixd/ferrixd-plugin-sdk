@@ -86,3 +86,26 @@ FERRIX_HOOK(ferrix_on_bot_message) {
     bot_say(target, reply, msgid);
     return FERRIX_ALLOW;
 }
+
+// ABI 5 (ferrixd 1.16): messages that consist of tags only.
+FERRIX_HOOK(ferrix_on_tagmsg) {
+    Json ev = Json::payload(ptr, len);
+    // (A client may send up to 4094 bytes of tags.)
+    auto reaction = ev["tags"]["+draft/react"].string<4096>();
+    auto badword = config<128>("badword", "darn");
+    if (badword.str().empty() || !reaction.str().contains(badword)) return FERRIX_ALLOW;
+    set_reason(Text<256>() << "watch your language, " << ev["source"].string<128>());
+    return FERRIX_BLOCK;
+}
+
+// ABI 5 (ferrixd 1.16): the plugin's own bot came up or went away.
+FERRIX_HOOK(ferrix_on_bot_status) {
+    Json ev = Json::payload(ptr, len);
+    Text<360> status;
+    status << ev["nick"].string<64>();
+    if (ev["connected"].as_bool()) status << " up";
+    else if (ev["reason"].is_string()) status << " down: " << ev["reason"].string<256>();
+    else status << " down: ?";
+    kv_set("bot", status);
+    return FERRIX_ALLOW;
+}

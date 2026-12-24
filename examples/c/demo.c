@@ -120,3 +120,36 @@ FERRIX_HOOK(ferrix_on_bot_message) {
     ferrix_bot_say(ferrix_cstr(target), ferrix_cstr(reply), threaded ? msgid : 0, false);
     return FERRIX_ALLOW;
 }
+
+/* ABI 5 (ferrixd 1.16): messages that consist of tags only. */
+FERRIX_HOOK(ferrix_on_tagmsg) {
+    ferrix_str ev = ferrix_payload(ptr, len);
+    /* (A client may send up to 4094 bytes of tags.) */
+    static char source[128], reaction[4096], badword[128], out[256];
+    ferrix_config_or("badword", "darn", badword, sizeof badword);
+    int32_t rlen = ferrix_json_get_string(ferrix_json_get(ev, "tags"), "+draft/react", reaction, sizeof reaction);
+    if (rlen < 0 || !badword[0] || ferrix_str_find(ferrix_cstr(reaction), ferrix_cstr(badword)) < 0) return FERRIX_ALLOW;
+    ferrix_json_get_string(ev, "source", source, sizeof source);
+    ferrix_buf b = ferrix_buf_init(out, sizeof out);
+    ferrix_buf_puts(&b, "watch your language, ");
+    ferrix_buf_puts(&b, source);
+    ferrix_set_reason(out);
+    return FERRIX_BLOCK;
+}
+
+/* ABI 5 (ferrixd 1.16): the plugin's own bot came up or went away. */
+FERRIX_HOOK(ferrix_on_bot_status) {
+    ferrix_str ev = ferrix_payload(ptr, len);
+    char nick[64], reason[256], status[360];
+    ferrix_json_get_string(ev, "nick", nick, sizeof nick);
+    ferrix_buf b = ferrix_buf_init(status, sizeof status);
+    ferrix_buf_puts(&b, nick);
+    if (ferrix_json_bool(ferrix_json_get(ev, "connected"), false)) {
+        ferrix_buf_puts(&b, " up");
+    } else {
+        ferrix_buf_puts(&b, " down: ");
+        ferrix_buf_puts(&b, ferrix_json_get_string(ev, "reason", reason, sizeof reason) >= 0 ? reason : "?");
+    }
+    ferrix_kv_set_str("bot", status);
+    return FERRIX_ALLOW;
+}

@@ -64,3 +64,21 @@ export function ferrix_on_bot_message(ptr: i32, len: i32): i32 {
   fx.botSay(target, "echo: " + ev.get("text").str(), ev.get("msgid").str());
   return fx.ALLOW;
 }
+
+// ABI 5 (ferrixd 1.16): messages that consist of tags only.
+export function ferrix_on_tagmsg(ptr: i32, len: i32): i32 {
+  const ev = fx.payload(ptr, len);
+  const reaction = ev.get("tags").get("+draft/react").str();
+  const badword = fx.configOr("badword", "darn");
+  if (badword.length == 0 || !reaction.includes(badword)) return fx.ALLOW;
+  fx.setReason("watch your language, " + ev.get("source").str());
+  return fx.BLOCK;
+}
+
+// ABI 5 (ferrixd 1.16): the plugin's own bot came up or went away.
+export function ferrix_on_bot_status(ptr: i32, len: i32): i32 {
+  const ev = fx.payload(ptr, len);
+  const state = ev.get("connected").bool() ? " up" : " down: " + ev.get("reason").str("?");
+  fx.kvSet("bot", ev.get("nick").str() + state);
+  return fx.ALLOW;
+}

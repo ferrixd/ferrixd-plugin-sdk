@@ -1,6 +1,6 @@
 [package]
 name = "ferrixd-plugin"
-description = "SDK for ferrixd WASM plugins (ABI 4)"
+description = "SDK for ferrixd WASM plugins (ABI 5)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

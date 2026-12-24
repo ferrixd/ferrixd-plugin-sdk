@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
 
-use crate::{Action, Outcome, Plugin, World};
+use crate::{ABI_VERSION, Action, Outcome, Plugin, World};
 
 /// The world the scenario runs in.
 #[must_use]
@@ -90,6 +90,8 @@ pub fn run(wasm: &[u8]) -> Result<(usize, u64), Vec<String>> {
         "ferrix_on_join",
         "ferrix_on_timer",
         "ferrix_on_bot_message",
+        "ferrix_on_tagmsg",
+        "ferrix_on_bot_status",
     ] {
         r.check(&format!("exports {hook}"), plugin.exports(hook), || {
             "missing".into()
@@ -99,10 +101,8 @@ pub fn run(wasm: &[u8]) -> Result<(usize, u64), Vec<String>> {
     // on_load: logs and counts loads in the KV store.
     let out = plugin.call_load("demo");
     if r.outcome("on_load", &out) {
-        let logged = out
-            .logs
-            .iter()
-            .any(|l| l.level == "info" && l.text == "demo loaded: api=4 plugin=demo");
+        let want = format!("demo loaded: api={ABI_VERSION} plugin=demo");
+        let logged = out.logs.iter().any(|l| l.level == "info" && l.text == want);
         r.check("on_load logs", logged, || format!("{:?}", out.logs));
         let loads = plugin.kv().get("loads").cloned();
         r.check("on_load kv loads=1", loads.as_deref() == Some("1"), || {
@@ -317,6 +317,66 @@ pub fn run(wasm: &[u8]) -> Result<(usize, u64), Vec<String>> {
         r.check("bot reply in private", ok, || {
             format!("{:?} refused={:?}", out.actions, out.refused)
         });
+    }
+
+    // Tag-only messages (ABI 5): the bad word is "heck" by now. Tag names come
+    // unescaped, and a tag without a value is null.
+    let tagmsg = |tags: Value| json!({"source":"bob","target":"#lobby","tags":tags}).to_string();
+    let out = plugin.call(
+        "ferrix_on_tagmsg",
+        &tagmsg(json!({"+draft/reply":"abc123","+draft/react":"what the \u{1f600} heck"})),
+    );
+    if r.outcome("tagmsg badword", &out) {
+        r.check(
+            "tagmsg badword blocks",
+            out.blocked && out.reason.as_deref() == Some("watch your language, bob"),
+            || format!("{out:?}"),
+        );
+    }
+    // Client tags take up to 4094 bytes: the end counts too.
+    let long = format!("{} heck", "x".repeat(4000));
+    let out = plugin.call("ferrix_on_tagmsg", &tagmsg(json!({"+draft/react":long})));
+    if r.outcome("tagmsg long reaction", &out) {
+        r.check("tagmsg long reaction blocks", out.blocked, || {
+            format!("{out:?}")
+        });
+    }
+    for (what, tags) in [
+        ("tagmsg plain reaction", json!({"+draft/react":"\u{1f600}"})),
+        ("tagmsg tag without value", json!({"+draft/react":null})),
+        ("tagmsg other tag", json!({"+typing":"heck"})),
+        ("tagmsg without tags", json!({})),
+    ] {
+        let out = plugin.call("ferrix_on_tagmsg", &tagmsg(tags));
+        if r.outcome(what, &out) {
+            r.check(&format!("{what} allowed"), !out.blocked, || {
+                format!("{out:?}")
+            });
+        }
+    }
+
+    // Bot status (ABI 5): booleans, and a reason that is null while connected.
+    for (what, payload, want) in [
+        (
+            "bot status (up)",
+            json!({"nick":"demobot","connected":true,"reason":null}),
+            "demobot up",
+        ),
+        (
+            "bot status (down)",
+            json!({"nick":"demobot","connected":false,"reason":"Killed (alice (\"bye\"))"}),
+            "demobot down: Killed (alice (\"bye\"))",
+        ),
+    ] {
+        let out = plugin.call("ferrix_on_bot_status", &payload.to_string());
+        if r.outcome(what, &out) {
+            let status = plugin.kv().get("bot").cloned();
+            r.check(
+                &format!("{what} kv bot"),
+                status.as_deref() == Some(want),
+                || format!("{status:?}"),
+            );
+        }
     }
 
     // Unknown fields and odd spacing must be tolerated (the ABI promises new fields).

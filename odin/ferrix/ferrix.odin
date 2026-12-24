@@ -1,4 +1,4 @@
-// Odin SDK for ferrixd WASM plugins (ABI 4).
+// Odin SDK for ferrixd WASM plugins (ABI 5).
 //
 //	import fx "ferrix:ferrix"
 //
@@ -21,7 +21,7 @@ import "base:runtime"
 import "core:mem"
 import "core:strconv"
 
-ABI :: 4
+ABI :: 5
 ALLOW :: i32(0)
 BLOCK :: i32(1)
 

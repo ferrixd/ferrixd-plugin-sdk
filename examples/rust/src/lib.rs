@@ -73,3 +73,28 @@ fx::hook!(ferrix_on_bot_message, |ev| {
         notice: false,
     });
 });
+
+// ABI 5 (ferrixd 1.16): messages that consist of tags only.
+fx::hook!(ferrix_on_tagmsg, |ev| {
+    let badword = fx::config_or("badword", "darn");
+    let reaction = ev.get("tags").str("+draft/react");
+    if !badword.is_empty() && reaction.contains(&badword) {
+        fx::set_reason(&format!("watch your language, {}", ev.str("source")));
+        return Verdict::Block;
+    }
+    Verdict::Allow
+});
+
+// ABI 5 (ferrixd 1.16): the plugin's own bot came up or went away.
+fx::hook!(ferrix_on_bot_status, |ev| {
+    let status = if ev.get("connected").as_bool().unwrap_or(false) {
+        format!("{} up", ev.str("nick"))
+    } else {
+        format!(
+            "{} down: {}",
+            ev.str("nick"),
+            ev.opt_str("reason").unwrap_or("?")
+        )
+    };
+    fx::kv_set("bot", status);
+});

@@ -24,7 +24,7 @@ use wasmi::{
 pub mod conformance;
 
 /// ABI level reported in `ferrix_on_load`.
-pub const ABI_VERSION: u32 = 4;
+pub const ABI_VERSION: u32 = 5;
 /// ferrixd's default per-call fuel budget.
 pub const DEFAULT_FUEL: u64 = 5_000_000;
 /// ferrixd's default linear-memory cap.
@@ -47,6 +47,7 @@ pub const HOOKS: &[(&str, bool)] = &[
     ("ferrix_on_message", false),
     ("ferrix_on_message_v2", false),
     ("ferrix_on_private_message", false),
+    ("ferrix_on_tagmsg", false),
     ("ferrix_on_join", false),
     ("ferrix_on_nick", false),
     ("ferrix_on_topic", false),
@@ -62,6 +63,7 @@ pub const HOOKS: &[(&str, bool)] = &[
     ("ferrix_on_load", true),
     ("ferrix_on_http_response", true),
     ("ferrix_on_bot_message", true),
+    ("ferrix_on_bot_status", true),
 ];
 
 /// Host imports and the capability each one needs (`None` = always available).

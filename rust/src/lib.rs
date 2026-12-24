@@ -1,4 +1,4 @@
-//! Rust SDK for [ferrixd](https://github.com/ferrixd/ferrixd) WASM plugins (ABI 4).
+//! Rust SDK for [ferrixd](https://github.com/ferrixd/ferrixd) WASM plugins (ABI 5).
 //!
 //! ```no_run
 //! use ferrixd_plugin::{self as fx, Json, Verdict};
@@ -26,7 +26,7 @@ use std::cell::RefCell;
 pub use json::Json;
 
 /// ABI level this SDK targets.
-pub const ABI: u32 = 4;
+pub const ABI: u32 = 5;
 
 /// Largest payload `alloc` accepts (bytes). The host never frees what `alloc`
 /// returns, so the SDK keeps **one** buffer, grown to the largest payload seen

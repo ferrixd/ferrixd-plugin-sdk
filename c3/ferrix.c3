@@ -1,4 +1,4 @@
-// C3 SDK for ferrixd WASM plugins (ABI 4). Works without the C3 standard
+// C3 SDK for ferrixd WASM plugins (ABI 5). Works without the C3 standard
 // library and without libc (`--use-stdlib=no --link-libc=no`).
 //
 //   import ferrix;
@@ -17,7 +17,7 @@
 // reset by `begin()`.
 module ferrix;
 
-const int ABI = 4;
+const int ABI = 5;
 const int ALLOW = 0;
 const int BLOCK = 1;
 

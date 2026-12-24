@@ -1,4 +1,4 @@
-// Package ferrix is the Go SDK for ferrixd WASM plugins (ABI 4), built with
+// Package ferrix is the Go SDK for ferrixd WASM plugins (ABI 5), built with
 // TinyGo:
 //
 //	tinygo build -target=wasm-unknown -no-debug -o plugin.wasm .
@@ -23,7 +23,7 @@ import (
 )
 
 // ABI is the ferrixd plugin ABI this SDK targets.
-const ABI = 4
+const ABI = 5
 
 // Hook return values.
 const (

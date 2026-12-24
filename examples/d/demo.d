@@ -69,3 +69,21 @@ export int ferrix_on_bot_message(int ptr, int len) {
     botSay(target, cat("echo: ", ev["text"].str), ev["msgid"].str);
     return ALLOW;
 }
+
+/// ABI 5 (ferrixd 1.16): messages that consist of tags only.
+export int ferrix_on_tagmsg(int ptr, int len) {
+    auto ev = payload(ptr, len);
+    auto reaction = ev["tags"]["+draft/react"].str;
+    auto badword = configOr("badword", "darn");
+    if (!badword.length || !reaction.contains(badword)) return ALLOW;
+    setReason(cat("watch your language, ", ev["source"].str));
+    return BLOCK;
+}
+
+/// ABI 5 (ferrixd 1.16): the plugin's own bot came up or went away.
+export int ferrix_on_bot_status(int ptr, int len) {
+    auto ev = payload(ptr, len);
+    auto nick = ev["nick"].str;
+    kvSet("bot", ev["connected"].toBool ? cat(nick, " up") : cat(nick, " down: ", ev["reason"].str("?")));
+    return ALLOW;
+}
