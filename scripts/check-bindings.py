@@ -57,7 +57,7 @@ def declared(lang, text, pattern):
         # only the wasm32 `extern` block of `mod raw`
         block = text.split('#[link(wasm_import_module = "ferrix")]', 1)[1].split("\n}\n", 1)[0]
         return set(re.findall(pattern, block))
-    return set(re.findall(pattern, text, re.M))
+    return set(re.findall(pattern, text, re.MULTILINE))
 
 
 def main():
@@ -74,7 +74,7 @@ def main():
         ok &= not missing and not extra
 
     text = (ROOT / "tools/mockhost/src/lib.rs").read_text()
-    known = {(name, observe == "true") for name, observe in re.findall(r'^    \("(ferrix_on_\w+)", (true|false)\),', text, re.M)}
+    known = {(name, observe == "true") for name, observe in re.findall(r'^    \("(ferrix_on_\w+)", (true|false)\),', text, re.MULTILINE)}
     wanted = {(name, kind == "observe") for kind in ("veto", "observe") for name in SPEC["hooks"][kind]}
     print(f"{'hooks':15} {len(known):2}/{len(wanted)} {'ok' if known == wanted else 'MISMATCH'}")
     for name, _ in sorted(known ^ wanted):
@@ -82,7 +82,7 @@ def main():
     ok &= known == wanted
 
     for path, pattern in LEVELS.items():
-        found = re.search(pattern, (ROOT / path).read_text(), re.M)
+        found = re.search(pattern, (ROOT / path).read_text(), re.MULTILINE)
         if not found or int(found[1]) != SPEC["abi"]:
             print(f"{path}: names ABI {found[1] if found else '?'}, not {SPEC['abi']}")
             ok = False
