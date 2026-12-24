@@ -17,7 +17,7 @@
 // reset by `begin()`.
 module ferrix;
 
-const int ABI = 4;
+const int ABI = 5;
 const int ALLOW = 0;
 const int BLOCK = 1;
 

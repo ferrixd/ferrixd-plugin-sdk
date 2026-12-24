@@ -26,7 +26,7 @@ public import ferrix.raw;
 
 nothrow @nogc:
 
-enum int ABI = 4;
+enum int ABI = 5;
 enum int ALLOW = 0;
 enum int BLOCK = 1;
 

@@ -7,7 +7,7 @@ host to run and test plugins without a server.
 ferrixd runs plugins in the `wasmi` interpreter: `wasm32`, **no WASI**, only
 the 27 host functions of the `ferrix` import module (plugin ABI 5). Every SDK
 here binds exactly those imports (`spec/abi.json`), and every SDK's demo
-plugin passes the same 69-check conformance scenario.
+plugin passes the same 71-check conformance scenario.
 
 | Language | SDK | Toolchain (tested) | Demo max fuel¹ | Notes |
 |----------|-----|--------------------|---------------:|-------|

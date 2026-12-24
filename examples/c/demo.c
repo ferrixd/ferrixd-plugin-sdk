@@ -124,7 +124,8 @@ FERRIX_HOOK(ferrix_on_bot_message) {
 /* ABI 5 (ferrixd 1.16): messages that consist of tags only. */
 FERRIX_HOOK(ferrix_on_tagmsg) {
     ferrix_str ev = ferrix_payload(ptr, len);
-    static char source[128], reaction[512], badword[128], out[256];
+    /* (A client may send up to 4094 bytes of tags.) */
+    static char source[128], reaction[4096], badword[128], out[256];
     ferrix_config_or("badword", "darn", badword, sizeof badword);
     int32_t rlen = ferrix_json_get_string(ferrix_json_get(ev, "tags"), "+draft/react", reaction, sizeof reaction);
     if (rlen < 0 || !badword[0] || ferrix_str_find(ferrix_cstr(reaction), ferrix_cstr(badword)) < 0) return FERRIX_ALLOW;

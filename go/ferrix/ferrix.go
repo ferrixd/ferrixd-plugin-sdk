@@ -23,7 +23,7 @@ import (
 )
 
 // ABI is the ferrixd plugin ABI this SDK targets.
-const ABI = 4
+const ABI = 5
 
 // Hook return values.
 const (

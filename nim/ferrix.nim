@@ -13,7 +13,7 @@
 
 import std/strutils
 
-const abi* = 4
+const abi* = 5
 ## Largest payload `alloc` accepts; bigger ones fail open.
 const maxPayload* = 2 * 1024 * 1024
 

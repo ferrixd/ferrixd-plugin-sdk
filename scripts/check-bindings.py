@@ -32,15 +32,27 @@ SDKS = {
 }
 
 
-# file: regex capturing the ABI level it names
-LEVELS = {
+# file: regex capturing the ABI level: the constant that plugins read
+CONSTANTS = {
     "tools/mockhost/src/lib.rs": r"ABI_VERSION: u32 = (\d+);",
+    "rust/src/lib.rs": r"^pub const ABI: u32 = (\d+);",
     "c/ferrix.h": r"^#define FERRIX_ABI (\d+)",
     "zig/ferrix.zig": r"^pub const abi = (\d+);",
+    "go/ferrix/ferrix.go": r"^const ABI = (\d+)",
+    "assemblyscript/assembly/index.ts": r"^export const ABI: i32 = (\d+);",
+    "nim/ferrix.nim": r"^const abi\* = (\d+)",
+    "d/source/ferrix/package.d": r"^enum int ABI = (\d+);",
+    "odin/ferrix/ferrix.odin": r"^ABI :: (\d+)",
+    "c3/ferrix.c3": r"^const int ABI = (\d+);",
+}
+# ... and what the descriptions say
+DESCRIPTIONS = {
     **{
         path: r"ferrixd WASM plugins \(ABI (\d+)\)"
         for path in (
             "rust/Cargo.toml",
+            "c/ferrix.h",
+            "zig/ferrix.zig",
             "go/ferrix/ferrix.go",
             "assemblyscript/package.json",
             "nim/ferrix.nim",
@@ -81,7 +93,7 @@ def main():
         print(f"  differs: {name}")
     ok &= known == wanted
 
-    for path, pattern in LEVELS.items():
+    for path, pattern in (*CONSTANTS.items(), *DESCRIPTIONS.items()):
         found = re.search(pattern, (ROOT / path).read_text(), re.MULTILINE)
         if not found or int(found[1]) != SPEC["abi"]:
             print(f"{path}: names ABI {found[1] if found else '?'}, not {SPEC['abi']}")

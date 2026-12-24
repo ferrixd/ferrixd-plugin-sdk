@@ -90,7 +90,8 @@ FERRIX_HOOK(ferrix_on_bot_message) {
 // ABI 5 (ferrixd 1.16): messages that consist of tags only.
 FERRIX_HOOK(ferrix_on_tagmsg) {
     Json ev = Json::payload(ptr, len);
-    auto reaction = ev["tags"]["+draft/react"].string<512>();
+    // (A client may send up to 4094 bytes of tags.)
+    auto reaction = ev["tags"]["+draft/react"].string<4096>();
     auto badword = config<128>("badword", "darn");
     if (badword.str().empty() || !reaction.str().contains(badword)) return FERRIX_ALLOW;
     set_reason(Text<256>() << "watch your language, " << ev["source"].string<128>());

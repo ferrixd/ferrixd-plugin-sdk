@@ -20,15 +20,15 @@ Support for plugin ABI 5, which ferrixd 1.16.0 introduces. Plugins built with
     `null` for a tag without a value.
   - `ferrix_on_bot_status` tells a plugin that its bot came up or was
     disconnected, and why.
-- The conformance scenario has 16 more checks for them (69 in all).
-- `scripts/check-bindings.py` also compares the hooks and the ABI level that
-  the mock host and the SDKs name with `spec/abi.json`, which now lists the
+- The conformance scenario has 18 more checks for them (71 in all).
+- `scripts/check-bindings.py` also compares the hooks and the ABI level (the
+  constants and the descriptions) of the mock host and the SDKs with `spec/abi.json`, which now lists the
   ferrixd version that introduced each level.
 
 ### Changed
 
-- `ferrix-mockhost` reports ABI 5 to `ferrix_on_load`, and so do
-  `ferrix-mockhost --version`, `FERRIX_ABI` (C, C++) and `ferrix.abi` (Zig).
+- `ferrix-mockhost` reports ABI 5 to `ferrix_on_load` and in `--version`, and
+  the ABI constant of every SDK is 5.
 
 ### Compatibility
 

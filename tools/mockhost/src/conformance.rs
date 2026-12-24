@@ -333,6 +333,14 @@ pub fn run(wasm: &[u8]) -> Result<(usize, u64), Vec<String>> {
             || format!("{out:?}"),
         );
     }
+    // Client tags take up to 4094 bytes: the end counts too.
+    let long = format!("{} heck", "x".repeat(4000));
+    let out = plugin.call("ferrix_on_tagmsg", &tagmsg(json!({"+draft/react":long})));
+    if r.outcome("tagmsg long reaction", &out) {
+        r.check("tagmsg long reaction blocks", out.blocked, || {
+            format!("{out:?}")
+        });
+    }
     for (what, tags) in [
         ("tagmsg plain reaction", json!({"+draft/react":"\u{1f600}"})),
         ("tagmsg tag without value", json!({"+draft/react":null})),
