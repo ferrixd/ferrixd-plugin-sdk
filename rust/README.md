@@ -1,7 +1,7 @@
 # ferrixd-plugin
 
 Rust SDK for [ferrixd](https://github.com/ferrixd/ferrixd) WebAssembly
-plugins (plugin ABI 4): typed wrappers for all 27 `ferrix` host imports, a
+plugins (plugin ABI 5): typed wrappers for all 27 `ferrix` host imports, a
 small allocation-light JSON reader, and the `hook!` macro that exports a hook.
 
 ```rust

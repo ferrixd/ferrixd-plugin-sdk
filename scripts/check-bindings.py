@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Check that every SDK binds every host import listed in spec/abi.json.
+"""Check that every SDK matches spec/abi.json.
 
 Each SDK declares the raw `ferrix` imports in its own syntax; this finds the
 declared import names per language and reports missing or unknown ones, so a
 new host function cannot be added to the spec without reaching every SDK.
+It also compares the hooks that ferrix-mockhost knows, and the ABI level that
+the mock host and the SDKs name.
 Run from anywhere: python3 scripts/check-bindings.py
 """
 import json
@@ -30,6 +32,26 @@ SDKS = {
 }
 
 
+# file: regex capturing the ABI level it names
+LEVELS = {
+    "tools/mockhost/src/lib.rs": r"ABI_VERSION: u32 = (\d+);",
+    "c/ferrix.h": r"^#define FERRIX_ABI (\d+)",
+    "zig/ferrix.zig": r"^pub const abi = (\d+);",
+    **{
+        path: r"ferrixd WASM plugins \(ABI (\d+)\)"
+        for path in (
+            "rust/Cargo.toml",
+            "go/ferrix/ferrix.go",
+            "assemblyscript/package.json",
+            "nim/ferrix.nim",
+            "d/source/ferrix/package.d",
+            "odin/ferrix/ferrix.odin",
+            "c3/ferrix.c3",
+        )
+    },
+}
+
+
 def declared(lang, text, pattern):
     if lang == "rust":
         # only the wasm32 `extern` block of `mod raw`
@@ -50,6 +72,20 @@ def main():
         if extra:
             print(f"  not in spec: {', '.join(extra)}")
         ok &= not missing and not extra
+
+    text = (ROOT / "tools/mockhost/src/lib.rs").read_text()
+    known = {(name, observe == "true") for name, observe in re.findall(r'^    \("(ferrix_on_\w+)", (true|false)\),', text, re.M)}
+    wanted = {(name, kind == "observe") for kind in ("veto", "observe") for name in SPEC["hooks"][kind]}
+    print(f"{'hooks':15} {len(known):2}/{len(wanted)} {'ok' if known == wanted else 'MISMATCH'}")
+    for name, _ in sorted(known ^ wanted):
+        print(f"  differs: {name}")
+    ok &= known == wanted
+
+    for path, pattern in LEVELS.items():
+        found = re.search(pattern, (ROOT / path).read_text(), re.M)
+        if not found or int(found[1]) != SPEC["abi"]:
+            print(f"{path}: names ABI {found[1] if found else '?'}, not {SPEC['abi']}")
+            ok = False
     return 0 if ok else 1
 
 

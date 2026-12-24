@@ -1,4 +1,4 @@
-## Nim SDK for ferrixd WASM plugins (ABI 4).
+## Nim SDK for ferrixd WASM plugins (ABI 5).
 ##
 ## .. code-block:: nim
 ##   import ferrix

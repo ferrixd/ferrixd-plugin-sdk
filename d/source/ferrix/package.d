@@ -1,5 +1,5 @@
 /++
- D SDK for ferrixd WASM plugins (ABI 4), for LDC in `-betterC` mode (no GC,
+ D SDK for ferrixd WASM plugins (ABI 5), for LDC in `-betterC` mode (no GC,
  no druntime, no libc, no WASI).
 
  ---

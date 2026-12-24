@@ -1,4 +1,4 @@
-// Package ferrix is the Go SDK for ferrixd WASM plugins (ABI 4), built with
+// Package ferrix is the Go SDK for ferrixd WASM plugins (ABI 5), built with
 // TinyGo:
 //
 //	tinygo build -target=wasm-unknown -no-debug -o plugin.wasm .

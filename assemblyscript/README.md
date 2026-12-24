@@ -1,7 +1,7 @@
 # ferrixd-plugin
 
 AssemblyScript SDK for [ferrixd](https://github.com/ferrixd/ferrixd)
-WebAssembly plugins (plugin ABI 4): typed wrappers for all 27 `ferrix` host
+WebAssembly plugins (plugin ABI 5): typed wrappers for all 27 `ferrix` host
 imports and a small JSON reader.
 
 ```sh

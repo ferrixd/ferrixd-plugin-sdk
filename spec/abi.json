@@ -1,5 +1,9 @@
 {
-  "abi": 4,
+  "abi": 5,
+  "levels": {
+    "4": { "ferrixd": "1.4.0" },
+    "5": { "ferrixd": "1.16.0", "added": ["ferrix_on_tagmsg", "ferrix_on_bot_status"] }
+  },
   "module": "ferrix",
   "notes": "Machine-readable summary of the ferrixd plugin ABI (docs/reference/plugin-abi.md in ferrixd). Every SDK in this repository binds exactly these imports and hooks; scripts/check-bindings.py verifies it.",
   "required_exports": {
@@ -11,6 +15,7 @@
       "ferrix_on_message": "raw text (v1; ignored when _v2 is exported)",
       "ferrix_on_message_v2": ["source", "target", "text"],
       "ferrix_on_private_message": ["source", "target", "text"],
+      "ferrix_on_tagmsg": ["source", "target", "tags"],
       "ferrix_on_join": ["nick", "channel"],
       "ferrix_on_nick": ["old", "new"],
       "ferrix_on_topic": ["nick", "channel", "topic"],
@@ -27,7 +32,8 @@
       "ferrix_on_timer": ["tick", "now_ms"],
       "ferrix_on_load": ["api", "plugin", "granted"],
       "ferrix_on_http_response": ["id", "status", "headers", "body", "error"],
-      "ferrix_on_bot_message": ["source", "account", "target", "channel", "private", "text", "msgid"]
+      "ferrix_on_bot_message": ["source", "account", "target", "channel", "private", "text", "msgid"],
+      "ferrix_on_bot_status": ["nick", "connected", "reason"]
     },
     "signature": { "params": ["i32", "i32"], "results": ["i32"] }
   },

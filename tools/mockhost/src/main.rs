@@ -48,8 +48,9 @@ fn run(args: &[String]) -> Result<ExitCode> {
     match args.first().map(String::as_str) {
         Some("--version" | "-V" | "version") => {
             println!(
-                "ferrix-mockhost {} (plugin ABI 4)",
-                env!("CARGO_PKG_VERSION")
+                "ferrix-mockhost {} (plugin ABI {})",
+                env!("CARGO_PKG_VERSION"),
+                ferrix_mockhost::ABI_VERSION
             );
             Ok(ExitCode::SUCCESS)
         }

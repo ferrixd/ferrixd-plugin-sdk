@@ -87,3 +87,28 @@ fn int on_bot_message(int ptr, int len) @export("ferrix_on_bot_message")
 	ferrix::bot_say(target, ferrix::cat("echo: ", ev.get("text").str()), ev.get("msgid").str());
 	return ferrix::ALLOW;
 }
+
+// ABI 5 (ferrixd 1.16): messages that consist of tags only.
+fn int on_tagmsg(int ptr, int len) @export("ferrix_on_tagmsg")
+{
+	ferrix::begin();
+	Json ev = ferrix::payload(ptr, len);
+	String reaction = ev.get("tags").get("+draft/react").str();
+	String badword = ferrix::config_or("badword", "darn");
+	if (badword.len == 0 || !ferrix::contains(reaction, badword)) return ferrix::ALLOW;
+	ferrix::set_reason(ferrix::cat("watch your language, ", ev.get("source").str()));
+	return ferrix::BLOCK;
+}
+
+// ABI 5 (ferrixd 1.16): the plugin's own bot came up or went away.
+fn int on_bot_status(int ptr, int len) @export("ferrix_on_bot_status")
+{
+	ferrix::begin();
+	Json ev = ferrix::payload(ptr, len);
+	String nick = ev.get("nick").str();
+	String status = ev.get("connected").to_bool()
+		? ferrix::cat(nick, " up")
+		: ferrix::cat(nick, " down: ", ev.get("reason").str("?"));
+	ferrix::kv_set("bot", status);
+	return ferrix::ALLOW;
+}

@@ -1,4 +1,4 @@
-//! Zig SDK for ferrixd WASM plugins (ABI 4).
+//! Zig SDK for ferrixd WASM plugins (ABI 5).
 //!
 //!     const fx = @import("ferrix");
 //!     comptime { fx.exportHook("ferrix_on_join", onJoin); }
@@ -12,7 +12,7 @@
 //! largest payload seen (the host never frees what `alloc` returns).
 const std = @import("std");
 
-pub const abi = 4;
+pub const abi = 5;
 /// Largest payload `alloc` accepts; bigger ones fail open.
 pub const max_payload = 2 * 1024 * 1024;
 

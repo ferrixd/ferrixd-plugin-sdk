@@ -1,4 +1,4 @@
-// Odin SDK for ferrixd WASM plugins (ABI 4).
+// Odin SDK for ferrixd WASM plugins (ABI 5).
 //
 //	import fx "ferrix:ferrix"
 //

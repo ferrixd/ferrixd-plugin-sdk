@@ -94,3 +94,32 @@ func onBotMessage(ptr, length int32) int32 {
 	fx.BotSay(fx.BotMessage{Target: target, Text: "echo: " + ev.Get("text").Str(""), ReplyTo: ev.Get("msgid").Str("")})
 	return fx.Allow
 }
+
+// ABI 5 (ferrixd 1.16): messages that consist of tags only.
+//
+//go:wasmexport ferrix_on_tagmsg
+func onTagmsg(ptr, length int32) int32 {
+	ev := fx.Payload(ptr, length)
+	reaction := ev.Get("tags").Get("+draft/react").Str("")
+	badword := fx.ConfigOr("badword", "darn")
+	if badword == "" || !strings.Contains(reaction, badword) {
+		return fx.Allow
+	}
+	fx.SetReason("watch your language, " + ev.Get("source").Str(""))
+	return fx.Block
+}
+
+// ABI 5 (ferrixd 1.16): the plugin's own bot came up or went away.
+//
+//go:wasmexport ferrix_on_bot_status
+func onBotStatus(ptr, length int32) int32 {
+	ev := fx.Payload(ptr, length)
+	status := ev.Get("nick").Str("")
+	if connected, _ := ev.Get("connected").Bool(); connected {
+		status += " up"
+	} else {
+		status += " down: " + ev.Get("reason").Str("?")
+	}
+	fx.KvSet("bot", status)
+	return fx.Allow
+}

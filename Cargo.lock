@@ -28,7 +28,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "demo-rust"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "ferrixd-plugin",
 ]
@@ -41,7 +41,7 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
 name = "ferrix-mockhost"
-version = "1.1.0"
+version = "1.2.0"
 dependencies = [
  "anyhow",
  "getrandom",
@@ -52,7 +52,7 @@ dependencies = [
 
 [[package]]
 name = "ferrixd-plugin"
-version = "1.1.0"
+version = "1.2.0"
 
 [[package]]
 name = "foldhash"

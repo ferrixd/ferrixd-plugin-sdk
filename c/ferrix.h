@@ -1,5 +1,5 @@
 /*
- * ferrix.h — C/C++ SDK for ferrixd WASM plugins (ABI 4).
+ * ferrix.h — C/C++ SDK for ferrixd WASM plugins (ABI 5).
  *
  * Single header, no libc required (freestanding wasm32). In exactly ONE
  * source file of your plugin write
@@ -41,7 +41,7 @@
 extern "C" {
 #endif
 
-#define FERRIX_ABI 4
+#define FERRIX_ABI 5
 #define FERRIX_ALLOW 0
 #define FERRIX_BLOCK 1
 

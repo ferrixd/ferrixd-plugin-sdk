@@ -1,4 +1,4 @@
-// AssemblyScript SDK for ferrixd WASM plugins (ABI 4).
+// AssemblyScript SDK for ferrixd WASM plugins (ABI 5).
 //
 // In your entry file:
 //

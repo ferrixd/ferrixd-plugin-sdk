@@ -80,3 +80,28 @@ on_bot_message :: proc "c" (ptr, length: i32) -> i32 {
 	fx.bot_say(target, fx.cat("echo: ", fx.str(fx.get(ev, "text"))), fx.str(fx.get(ev, "msgid")))
 	return fx.ALLOW
 }
+
+// ABI 5 (ferrixd 1.16): messages that consist of tags only.
+@(export, link_name = "ferrix_on_tagmsg")
+on_tagmsg :: proc "c" (ptr, length: i32) -> i32 {
+	context = fx.begin()
+	ev := fx.payload(ptr, length)
+	reaction := fx.str(fx.get(fx.get(ev, "tags"), "+draft/react"))
+	badword := fx.config_or("badword", "darn")
+	if len(badword) == 0 || !fx.contains(reaction, badword) {
+		return fx.ALLOW
+	}
+	fx.set_reason(fx.cat("watch your language, ", fx.str(fx.get(ev, "source"))))
+	return fx.BLOCK
+}
+
+// ABI 5 (ferrixd 1.16): the plugin's own bot came up or went away.
+@(export, link_name = "ferrix_on_bot_status")
+on_bot_status :: proc "c" (ptr, length: i32) -> i32 {
+	context = fx.begin()
+	ev := fx.payload(ptr, length)
+	nick := fx.str(fx.get(ev, "nick"))
+	status := fx.cat(nick, " up") if fx.to_bool(fx.get(ev, "connected")) else fx.cat(nick, " down: ", fx.str(fx.get(ev, "reason"), "?"))
+	fx.kv_set("bot", status)
+	return fx.ALLOW
+}

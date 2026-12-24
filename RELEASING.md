@@ -90,7 +90,7 @@ gh release create vX.Y.Z --title "ferrixd-plugin-sdk vX.Y.Z" \
 
 - every SDK keeps its public API source-compatible; additions are minor
   releases, fixes patch releases;
-- the SDKs track ferrixd **plugin ABI 4**. Support for a newer ABI that stays
+- the SDKs track ferrixd **plugin ABI 5**. Support for a newer ABI that stays
   backward compatible (new imports or hooks) arrives in a minor release; an
   ABI that breaks plugins would mean a new major version of this SDK;
 - `ferrix-mockhost`'s commands and its JSON output only gain fields.

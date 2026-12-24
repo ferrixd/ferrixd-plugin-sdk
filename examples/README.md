@@ -37,6 +37,13 @@ Operator settings (`[plugins.config.demo]`): `badword` (default `darn`) and
 - **`ferrix_on_bot_message`** echoes `echo: <text>` through the bot
   pseudo-client, into the channel (replying to the message id) or back to the
   sender of a private message.
+- **`ferrix_on_tagmsg`** (ABI 5) blocks a reaction (`+draft/react`) containing
+  `badword`, with the same reason as a message.
+- **`ferrix_on_bot_status`** (ABI 5) stores `<nick> up` or
+  `<nick> down: <reason>` under `bot`.
+
+A server older than ferrixd 1.16.0 (ABI 5) loads the plugin all the same and
+never calls the last two.
 
 ## Running it
 
