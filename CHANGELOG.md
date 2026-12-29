@@ -38,8 +38,9 @@ and with work that people can follow and stop. Plugins built with an earlier
 
 ### Fixed
 
-- `ferrix-mockhost` refuses a `bot_say` request above 8000 bytes, as ferrixd
-  does. It accepted up to 16000.
+- `ferrix-mockhost` reads no more than the first 8000 bytes of a `bot_say`
+  request, as ferrixd does, so JSON that is cut there is refused. It read up to
+  16000.
 
 ### Compatibility
 
