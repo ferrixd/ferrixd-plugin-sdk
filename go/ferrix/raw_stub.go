@@ -34,3 +34,5 @@ func rawHTTPRequest(unsafe.Pointer, int32) int32                                
 func rawBotJoin(unsafe.Pointer, int32) int32                                            { return 0 }
 func rawBotPart(unsafe.Pointer, int32, unsafe.Pointer, int32) int32                     { return 0 }
 func rawBotSay(unsafe.Pointer, int32) int32                                             { return 0 }
+func rawBotCommands(unsafe.Pointer, int32) int32                                        { return 0 }
+func rawBotWorkflow(unsafe.Pointer, int32) int32                                        { return 0 }

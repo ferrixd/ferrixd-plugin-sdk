@@ -84,3 +84,9 @@ func rawBotPart(c unsafe.Pointer, cl int32, r unsafe.Pointer, rl int32) int32
 
 //go:wasmimport ferrix bot_say
 func rawBotSay(p unsafe.Pointer, l int32) int32
+
+//go:wasmimport ferrix bot_commands
+func rawBotCommands(p unsafe.Pointer, l int32) int32
+
+//go:wasmimport ferrix bot_workflow
+func rawBotWorkflow(p unsafe.Pointer, l int32) int32

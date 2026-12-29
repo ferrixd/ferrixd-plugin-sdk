@@ -4,6 +4,11 @@
 
 static char scratch[512];
 
+/* The commands of the bot (ABI 6). */
+#define COMMANDS \
+    "{\"commands\":[{\"name\":\"echo\",\"description\":\"Say it again\",\"contexts\":[\"public\",\"private\",\"pm\"]," \
+    "\"options\":[{\"name\":\"text\",\"type\":\"string\",\"required\":true}]}]}"
+
 FERRIX_HOOK(ferrix_on_load) {
     ferrix_str ev = ferrix_payload(ptr, len);
     char plugin[64], line[160], count[24];
@@ -20,6 +25,7 @@ FERRIX_HOOK(ferrix_on_load) {
     b = ferrix_buf_init(count, sizeof count);
     ferrix_buf_puti(&b, loads + 1);
     ferrix_kv_set_str("loads", count);
+    ferrix_bot_commands(COMMANDS);
     return FERRIX_ALLOW;
 }
 
@@ -151,5 +157,66 @@ FERRIX_HOOK(ferrix_on_bot_status) {
         ferrix_buf_puts(&b, ferrix_json_get_string(ev, "reason", reason, sizeof reason) >= 0 ? reason : "?");
     }
     ferrix_kv_set_str("bot", status);
+    return FERRIX_ALLOW;
+}
+
+/* ABI 6 (ferrixd 1.17): somebody called the command of the bot. The bot shows
+ * that it works on it, and ends that with the answer. */
+FERRIX_HOOK(ferrix_on_bot_command) {
+    ferrix_str ev = ferrix_payload(ptr, len);
+    static char context[16], target[128], channel[128], msgid[128], text[4096], reply[4200], report[1024];
+    ferrix_json_get_string(ev, "context", context, sizeof context);
+    bool in_channel = ferrix_json_get_string(ev, "channel", channel, sizeof channel) >= 0;
+    bool threaded = ferrix_json_get_string(ev, "msgid", msgid, sizeof msgid) >= 0;
+    bool public_call = ferrix_str_eq(ferrix_cstr(context), "public");
+    ferrix_json_get_string(ev, public_call ? "channel" : "source", target, sizeof target);
+    ferrix_json_get_string(ferrix_json_get(ev, "options"), "text", text, sizeof text);
+
+    ferrix_buf b = ferrix_buf_init(report, sizeof report);
+    ferrix_buf_puts(&b, "{\"workflow\":\"echo\",\"state\":\"start\",\"target\":");
+    ferrix_buf_json_string(&b, ferrix_cstr(target));
+    if (threaded) {
+        ferrix_buf_puts(&b, ",\"trigger\":");
+        ferrix_buf_json_string(&b, ferrix_cstr(msgid));
+    }
+    ferrix_buf_putc(&b, '}');
+    ferrix_bot_workflow(report);
+
+    b = ferrix_buf_init(reply, sizeof reply);
+    ferrix_buf_puts(&b, "echo: ");
+    ferrix_buf_puts(&b, text);
+    ferrix_bot_message m = {0};
+    m.target = ferrix_cstr(target);
+    m.text = ferrix_cstr(reply);
+    m.reply_to = threaded ? msgid : 0;
+    m.channel_context = in_channel && !public_call ? channel : 0;
+    m.workflow = "echo";
+    ferrix_bot_reply(&m);
+    return FERRIX_ALLOW;
+}
+
+/* ABI 6 (ferrixd 1.17): somebody stops the work of the bot, or decides about it. */
+FERRIX_HOOK(ferrix_on_bot_action) {
+    ferrix_str ev = ferrix_payload(ptr, len);
+    static char source[128], action[16], workflow[128], content[1100], out[1400];
+    ferrix_json_get_string(ev, "action", action, sizeof action);
+    ferrix_buf b = ferrix_buf_init(out, sizeof out);
+    if (ferrix_str_eq(ferrix_cstr(action), "cancel")) {
+        ferrix_json_get_string(ev, "workflow", workflow, sizeof workflow);
+        ferrix_buf_puts(&b, "{\"workflow\":");
+        ferrix_buf_json_string(&b, ferrix_cstr(workflow));
+        ferrix_buf_puts(&b, ",\"state\":\"cancelled\"}");
+        ferrix_bot_workflow(out);
+        return FERRIX_ALLOW;
+    }
+    ferrix_json_get_string(ev, "source", source, sizeof source);
+    ferrix_buf_puts(&b, source);
+    ferrix_buf_puts(&b, ": ");
+    ferrix_buf_puts(&b, action);
+    if (ferrix_json_get_string(ev, "content", content, sizeof content) >= 0) {
+        ferrix_buf_putc(&b, ' ');
+        ferrix_buf_puts(&b, content);
+    }
+    ferrix_kv_set_str("action", out);
     return FERRIX_ALLOW;
 }

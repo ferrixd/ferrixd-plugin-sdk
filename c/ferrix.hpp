@@ -78,6 +78,13 @@ struct Text {
         len = b.len;
         return *this;
     }
+    // `s` as a JSON string with its quotes, for the texts of `bot_workflow`.
+    Text &json_string(Str s) {
+        ferrix_buf b{data, len, N, false};
+        ferrix_buf_json_string(&b, s);
+        len = b.len;
+        return *this;
+    }
     Text &append(int v) { return append(static_cast<int64_t>(v)); }
     Text &append(const char *s) { return append(Str(s)); }
     template <typename T>
@@ -192,6 +199,12 @@ inline bool bot_say(Str target, Str text, Str reply_to = Str(), bool notice = fa
     Text<256> msgid(reply_to);
     return ferrix_bot_say(target, text, reply_to.empty() ? nullptr : msgid.c_str(), notice);
 }
+
+// ABI 6 (ferrixd 1.17). ferrix_bot_message and the JSON texts are described
+// in ferrix.h.
+inline bool bot_reply(const ferrix_bot_message &message) { return ferrix_bot_reply(&message); }
+inline bool bot_commands(Str json) { return ferrix_raw_bot_commands(json.ptr, json.len) == 0; }
+inline bool bot_workflow(Str json) { return ferrix_raw_bot_workflow(json.ptr, json.len) == 0; }
 
 }  // namespace ferrix
 

@@ -1,5 +1,5 @@
 /*
- * ferrix.h — C/C++ SDK for ferrixd WASM plugins (ABI 5).
+ * ferrix.h — C/C++ SDK for ferrixd WASM plugins (ABI 6).
  *
  * Single header, no libc required (freestanding wasm32). In exactly ONE
  * source file of your plugin write
@@ -41,7 +41,7 @@
 extern "C" {
 #endif
 
-#define FERRIX_ABI 5
+#define FERRIX_ABI 6
 #define FERRIX_ALLOW 0
 #define FERRIX_BLOCK 1
 
@@ -89,6 +89,8 @@ FERRIX_IMPORT(http_request) int32_t ferrix_raw_http_request(const char *p, int32
 FERRIX_IMPORT(bot_join) int32_t ferrix_raw_bot_join(const char *c, int32_t cl);
 FERRIX_IMPORT(bot_part) int32_t ferrix_raw_bot_part(const char *c, int32_t cl, const char *r, int32_t rl);
 FERRIX_IMPORT(bot_say) int32_t ferrix_raw_bot_say(const char *p, int32_t l);
+FERRIX_IMPORT(bot_commands) int32_t ferrix_raw_bot_commands(const char *p, int32_t l);
+FERRIX_IMPORT(bot_workflow) int32_t ferrix_raw_bot_workflow(const char *p, int32_t l);
 
 /* ------------------------------------------------------- small utilities */
 
@@ -528,21 +530,65 @@ static inline bool ferrix_bot_part(const char *channel, const char *reason) {
     return ferrix_raw_bot_part(channel, ferrix_strlen(channel), reason, ferrix_strlen(reason)) == 0;
 }
 
-/* Let the plugin's bot speak. `reply_to` (a msgid) may be NULL. */
-static inline bool ferrix_bot_say(ferrix_str target, ferrix_str text, const char *reply_to, bool notice) {
+/* What ferrix_bot_reply sends. Set all of it to zero first; what stays NULL
+ * is left out. The last three fields are of ABI 6: servers before ferrixd 1.17
+ * ignore them. */
+typedef struct ferrix_bot_message {
+    ferrix_str target;
+    ferrix_str text;
+    const char *reply_to;        /* a msgid */
+    bool notice;
+    const char *channel_context; /* the channel a private answer is about */
+    const char *workflow;        /* the workflow this answer ends */
+    bool failed;                 /* ... and it did not work out */
+} ferrix_bot_message;
+
+/* Let the plugin's bot answer a command or end a workflow. */
+static inline bool ferrix_bot_reply(const ferrix_bot_message *m) {
     static char json[16 * 1024 + 512];
     ferrix_buf b = ferrix_buf_init(json, (int32_t)sizeof json);
     ferrix_buf_puts(&b, "{\"target\":");
-    ferrix_buf_json_string(&b, target);
+    ferrix_buf_json_string(&b, m->target);
     ferrix_buf_puts(&b, ",\"text\":");
-    ferrix_buf_json_string(&b, text);
-    if (reply_to) {
+    ferrix_buf_json_string(&b, m->text);
+    if (m->reply_to) {
         ferrix_buf_puts(&b, ",\"reply_to\":");
-        ferrix_buf_json_string(&b, ferrix_cstr(reply_to));
+        ferrix_buf_json_string(&b, ferrix_cstr(m->reply_to));
     }
-    ferrix_buf_puts(&b, notice ? ",\"notice\":true}" : ",\"notice\":false}");
+    if (m->channel_context) {
+        ferrix_buf_puts(&b, ",\"channel_context\":");
+        ferrix_buf_json_string(&b, ferrix_cstr(m->channel_context));
+    }
+    if (m->workflow) {
+        ferrix_buf_puts(&b, ",\"workflow\":");
+        ferrix_buf_json_string(&b, ferrix_cstr(m->workflow));
+        if (m->failed) ferrix_buf_puts(&b, ",\"failed\":true");
+    }
+    ferrix_buf_puts(&b, m->notice ? ",\"notice\":true}" : ",\"notice\":false}");
     if (b.overflow) return false;
     return ferrix_raw_bot_say(b.data, b.len) == 0;
+}
+
+/* Let the plugin's bot speak. `reply_to` (a msgid) may be NULL. */
+static inline bool ferrix_bot_say(ferrix_str target, ferrix_str text, const char *reply_to, bool notice) {
+    ferrix_bot_message m = { target, text, reply_to, notice, 0, 0, false };
+    return ferrix_bot_reply(&m);
+}
+
+/* Say which commands the bot has (ABI 6): the JSON text {"commands":[...]}, at
+ * most 24 KiB. Replaces the list before; best called in ferrix_on_load. Calls
+ * arrive in ferrix_on_bot_command. A plugin that calls this does not load on
+ * servers before ferrixd 1.17. */
+static inline bool ferrix_bot_commands(const char *json) {
+    return ferrix_raw_bot_commands(json, ferrix_strlen(json)) == 0;
+}
+
+/* Report what the bot is doing (ABI 6): the JSON text of a workflow or a step,
+ * at most 32 KiB. Everybody in the channel sees it. Decisions arrive in
+ * ferrix_on_bot_action. A plugin that calls this does not load on servers
+ * before ferrixd 1.17. */
+static inline bool ferrix_bot_workflow(const char *json) {
+    return ferrix_raw_bot_workflow(json, ferrix_strlen(json)) == 0;
 }
 
 /* Queue an HTTP request. `headers_json` is a JSON object text or NULL; body

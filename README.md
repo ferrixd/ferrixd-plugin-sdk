@@ -5,17 +5,17 @@ in every language that can produce a plain WebAssembly module, plus a mock
 host to run and test plugins without a server.
 
 ferrixd runs plugins in the `wasmi` interpreter: `wasm32`, **no WASI**, only
-the 27 host functions of the `ferrix` import module (plugin ABI 5). Every SDK
+the 29 host functions of the `ferrix` import module (plugin ABI 6). Every SDK
 here binds exactly those imports (`spec/abi.json`), and every SDK's demo
-plugin passes the same 71-check conformance scenario.
+plugin passes the same 86-check conformance scenario.
 
 | Language | SDK | Toolchain (tested) | Demo max fuel¹ | Notes |
 |----------|-----|--------------------|---------------:|-------|
-| Rust | `rust/` (crate `ferrixd-plugin`) | rustc ≥ 1.85, `wasm32-unknown-unknown` | 0.44 M | `hook!` macro, `Json` view, typed wrappers |
-| C | `c/ferrix.h` (single header) | clang ≥ 15 + wasm-ld | 0.44 M | no libc; zero-copy JSON reader |
-| C++ | `c/ferrix.hpp` | clang++ (C++17, no exceptions/RTTI) | 0.45 M | header-only wrapper over `ferrix.h` |
+| Rust | `rust/` (crate `ferrixd-plugin`) | rustc ≥ 1.85, `wasm32-unknown-unknown` | 0.36 M | `hook!` macro, `Json` view, typed wrappers |
+| C | `c/ferrix.h` (single header) | clang ≥ 15 + wasm-ld | 0.67 M | no libc; zero-copy JSON reader |
+| C++ | `c/ferrix.hpp` | clang++ (C++17, no exceptions/RTTI) | 0.68 M | header-only wrapper over `ferrix.h` |
 | Zig | `zig/ferrix.zig` | Zig 0.17 | 0.75 M | per-call arena allocator |
-| Go | `go/` | TinyGo 0.40 (`-target=wasm-unknown -gc=precise`) | 2.8 M | needs `wire-start`, see below |
+| Go | `go/` | TinyGo 0.40 (`-target=wasm-unknown -gc=precise`) | 1.67 M | needs `wire-start`, see below |
 | AssemblyScript | `assemblyscript/` | AssemblyScript 0.28 | 1.24 M | `runtime: incremental` |
 | Nim | `nim/` | Nim 2.2 + `zig cc` | 0.99 M | ARC, own malloc (`ferrix_rt.c`) |
 | D | `d/` | LDC 1.41 (`-betterC`) | 0.62 M | |
@@ -111,7 +111,7 @@ Every other language follows the same shape; the full demo for each lives in
 
 `tools/mockhost` (`ferrix-mockhost`) embeds the same wasmi engine and
 configuration as ferrixd (fuel, 16 MiB memory cap, start-section execution)
-and implements all 27 host functions with ferrixd's contracts: length
+and implements all 29 host functions with ferrixd's contracts: length
 protocol, sanitising, capability gating, four actions per call, traps
 discarding a call's effects.
 
@@ -167,7 +167,7 @@ grants (all are granted by default).
 ## Repository layout
 
 ```
-spec/abi.json            machine-readable ABI 5 summary
+spec/abi.json            machine-readable ABI 6 summary
 tools/mockhost/          ferrix-mockhost: run, inspect and test plugins
 rust/ c/ zig/ go/ assemblyscript/ nim/ d/ odin/ c3/   the SDKs
 examples/<language>/     the demo plugin in each language
@@ -176,12 +176,19 @@ scripts/                 install-toolchains.sh, test-all.sh, package-sdks.sh, ch
 
 ## Versioning
 
-The SDKs follow semantic versioning and target ferrixd plugin ABI 5
-(ferrixd 1.16.0). ABI 5 adds two hooks and no host function, so a plugin built
-with this SDK also loads on ferrixd 1.4.0 and later (ABI 4), where
-`ferrix_on_tagmsg` and `ferrix_on_bot_status` are never called. Declare
-`abi = 5` in the manifest only if the plugin is useless without them: an older
-server refuses it then. See [CHANGELOG.md](CHANGELOG.md) and
+The SDKs follow semantic versioning and target ferrixd plugin ABI 6
+(ferrixd 1.17.0). Which server a plugin needs depends on what it uses:
+
+| The plugin | loads on |
+|------------|----------|
+| calls `bot_commands` or `bot_workflow` | ferrixd 1.17.0 and later (ABI 6) |
+| does not call them | ferrixd 1.4.0 and later (ABI 4); earlier if it only uses what the server has |
+
+A module imports only the host functions it calls, and a server refuses a
+module with an import it does not know. Hooks do not matter for this: an older
+server never calls `ferrix_on_tagmsg` and `ferrix_on_bot_status` (ABI 5) or
+`ferrix_on_bot_command` and `ferrix_on_bot_action` (ABI 6). Declare `abi` in
+the manifest as the lowest level the plugin is useful with. See [CHANGELOG.md](CHANGELOG.md) and
 [RELEASING.md](RELEASING.md).
 
 ## License

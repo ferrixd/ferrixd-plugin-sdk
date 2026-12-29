@@ -53,7 +53,10 @@ exists, so the first version needs a token:
    ([npm's documentation](https://docs.npmjs.com/trusted-publishers)). Then
    delete `NPM_TOKEN`, revoke it, and publish the release.
 
-The workflow uses trusted publishing whenever the secret is missing.
+The workflow uses trusted publishing whenever the secret is missing. While the
+secret exists, it uses the token, and a crate that only accepts trusted
+publishing refuses that with *403 Forbidden*: delete the secret before the
+release.
 
 To approve each publication by hand, add required reviewers to the two
 environments (*Settings → Environments*).
@@ -90,7 +93,7 @@ gh release create vX.Y.Z --title "ferrixd-plugin-sdk vX.Y.Z" \
 
 - every SDK keeps its public API source-compatible; additions are minor
   releases, fixes patch releases;
-- the SDKs track ferrixd **plugin ABI 5**. Support for a newer ABI that stays
+- the SDKs track ferrixd **plugin ABI 6**. Support for a newer ABI that stays
   backward compatible (new imports or hooks) arrives in a minor release; an
   ABI that breaks plugins would mean a new major version of this SDK;
 - `ferrix-mockhost`'s commands and its JSON output only gain fields.

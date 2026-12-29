@@ -21,10 +21,11 @@ use wasmi::{
     StoreLimitsBuilder, TypedFunc,
 };
 
+mod bot;
 pub mod conformance;
 
 /// ABI level reported in `ferrix_on_load`.
-pub const ABI_VERSION: u32 = 5;
+pub const ABI_VERSION: u32 = 6;
 /// ferrixd's default per-call fuel budget.
 pub const DEFAULT_FUEL: u64 = 5_000_000;
 /// ferrixd's default linear-memory cap.
@@ -64,6 +65,8 @@ pub const HOOKS: &[(&str, bool)] = &[
     ("ferrix_on_http_response", true),
     ("ferrix_on_bot_message", true),
     ("ferrix_on_bot_status", true),
+    ("ferrix_on_bot_command", true),
+    ("ferrix_on_bot_action", true),
 ];
 
 /// Host imports and the capability each one needs (`None` = always available).
@@ -95,6 +98,8 @@ pub const IMPORTS: &[(&str, Option<&str>)] = &[
     ("bot_join", Some("bot")),
     ("bot_part", Some("bot")),
     ("bot_say", Some("bot")),
+    ("bot_commands", Some("bot")),
+    ("bot_workflow", Some("bot")),
 ];
 
 /// Every capability name ferrixd knows.
@@ -191,6 +196,12 @@ pub enum Action {
     },
     BotSay {
         request: Value,
+    },
+    BotCommands {
+        list: Value,
+    },
+    BotWorkflow {
+        report: Value,
     },
 }
 
@@ -787,7 +798,7 @@ fn register(linker: &mut Linked) -> Result<()> {
         "ferrix",
         "bot_say",
         |mut caller: Caller<'_, State>, p: i32, l: i32| -> i32 {
-            let Some(raw) = read_string(&caller, p, l, MAX_BOT_SAY_BYTES * 4) else {
+            let Some(raw) = read_string(&caller, p, l, MAX_BOT_SAY_BYTES * 2) else {
                 return 1;
             };
             let Ok(request) = serde_json::from_str::<Value>(&raw) else {
@@ -815,6 +826,41 @@ fn register(linker: &mut Linked) -> Result<()> {
                 return 1;
             }
             caller.data_mut().queue("bot", Action::BotSay { request })
+        },
+    )?;
+    linker.func_wrap(
+        "ferrix",
+        "bot_commands",
+        |mut caller: Caller<'_, State>, p: i32, l: i32| -> i32 {
+            // One byte more, so that a longer one is refused and not cut.
+            let Some(raw) = read_string(&caller, p, l, bot::MAX_LIST_BYTES + 1) else {
+                return 1;
+            };
+            let state = caller.data_mut();
+            match bot::check_commands(&raw) {
+                Ok(list) => state.queue("bot", Action::BotCommands { list }),
+                Err(problem) => {
+                    state.call.refused.push(format!("bot_commands: {problem}"));
+                    1
+                }
+            }
+        },
+    )?;
+    linker.func_wrap(
+        "ferrix",
+        "bot_workflow",
+        |mut caller: Caller<'_, State>, p: i32, l: i32| -> i32 {
+            let Some(raw) = read_string(&caller, p, l, bot::MAX_REPORT_BYTES + 1) else {
+                return 1;
+            };
+            let state = caller.data_mut();
+            match bot::check_report(&raw) {
+                Ok(report) => state.queue("bot", Action::BotWorkflow { report }),
+                Err(problem) => {
+                    state.call.refused.push(format!("bot_workflow: {problem}"));
+                    1
+                }
+            }
         },
     )?;
     linker.func_wrap(

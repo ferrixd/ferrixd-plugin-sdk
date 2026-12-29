@@ -1,4 +1,4 @@
-// C3 SDK for ferrixd WASM plugins (ABI 5). Works without the C3 standard
+// C3 SDK for ferrixd WASM plugins (ABI 6). Works without the C3 standard
 // library and without libc (`--use-stdlib=no --link-libc=no`).
 //
 //   import ferrix;
@@ -17,7 +17,7 @@
 // reset by `begin()`.
 module ferrix;
 
-const int ABI = 5;
+const int ABI = 6;
 const int ALLOW = 0;
 const int BLOCK = 1;
 
@@ -57,6 +57,8 @@ extern fn int raw_http_request(char* p, int l) @wasm("ferrix", "http_request");
 extern fn int raw_bot_join(char* c, int cl) @wasm("ferrix", "bot_join");
 extern fn int raw_bot_part(char* c, int cl, char* r, int rl) @wasm("ferrix", "bot_part");
 extern fn int raw_bot_say(char* p, int l) @wasm("ferrix", "bot_say");
+extern fn int raw_bot_commands(char* p, int l) @wasm("ferrix", "bot_commands");
+extern fn int raw_bot_workflow(char* p, int l) @wasm("ferrix", "bot_workflow");
 
 // ------------------------------------------------------------------ memory
 
@@ -583,13 +585,30 @@ fn bool bot_part(String channel, String reason = "")
 	=> raw_bot_part(channel.ptr, (int)channel.len, reason.ptr, (int)reason.len) == 0;
 
 // Let the plugin's bot speak. `reply_to` is a msgid ("" for none).
-fn bool bot_say(String target, String text, String reply_to = "", bool notice = false)
+// `channel_context` is the channel a private answer is about, `workflow` the one
+// this answer ends, `failed` or not (ABI 6; servers before 1.17 ignore them).
+fn bool bot_say(String target, String text, String reply_to = "", bool notice = false,
+	String channel_context = "", String workflow = "", bool failed = false)
 {
 	String reply = reply_to.len > 0 ? cat(`,"reply_to":`, quote(reply_to)) : "";
-	String js = cat(`{"target":`, quote(target), `,"text":`, quote(text), reply,
+	String context = channel_context.len > 0 ? cat(`,"channel_context":`, quote(channel_context)) : "";
+	String ends = workflow.len > 0 ? cat(`,"workflow":`, quote(workflow), failed ? `,"failed":true` : "") : "";
+	String js = cat(`{"target":`, quote(target), `,"text":`, quote(text), reply, context, ends,
 		notice ? `,"notice":true}` : `,"notice":false}`);
 	return raw_bot_say(js.ptr, (int)js.len) == 0;
 }
+
+// Say which commands the bot has (ABI 6): the JSON text `{"commands":[...]}`,
+// at most 24 KiB. Replaces the list before; best called in `ferrix_on_load`.
+// Calls arrive in `ferrix_on_bot_command`. A plugin that calls this does not
+// load on servers before ferrixd 1.17.
+fn bool bot_commands(String json) => raw_bot_commands(json.ptr, (int)json.len) == 0;
+
+// Report what the bot is doing (ABI 6): the JSON text of a workflow or a
+// step, at most 32 KiB. Everybody in the channel sees it. Decisions arrive in
+// `ferrix_on_bot_action`. A plugin that calls this does not load on servers
+// before ferrixd 1.17.
+fn bool bot_workflow(String json) => raw_bot_workflow(json.ptr, (int)json.len) == 0;
 
 // Queue an HTTP request: id (> 0), or -1 not granted, -2 refused, -3 busy.
 // `headers` is a JSON object text such as `{"Accept":"application/json"}`.

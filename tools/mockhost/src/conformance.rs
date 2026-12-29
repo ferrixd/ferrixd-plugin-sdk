@@ -92,6 +92,8 @@ pub fn run(wasm: &[u8]) -> Result<(usize, u64), Vec<String>> {
         "ferrix_on_bot_message",
         "ferrix_on_tagmsg",
         "ferrix_on_bot_status",
+        "ferrix_on_bot_command",
+        "ferrix_on_bot_action",
     ] {
         r.check(&format!("exports {hook}"), plugin.exports(hook), || {
             "missing".into()
@@ -109,6 +111,19 @@ pub fn run(wasm: &[u8]) -> Result<(usize, u64), Vec<String>> {
             format!("{loads:?}")
         });
     }
+    // ... and describes the command of its bot (ABI 6).
+    let ok = match out.actions.as_slice() {
+        [Action::BotCommands { list }] => {
+            let command = &list["commands"][0];
+            command["name"] == "echo"
+                && command["contexts"] == json!(["public", "private", "pm"])
+                && command["options"][0]["name"] == "text"
+        }
+        _ => false,
+    };
+    r.check("on_load bot_commands", ok, || {
+        format!("{:?} refused={:?}", out.actions, out.refused)
+    });
     let out = plugin.call_load("demo");
     r.outcome("on_load #2", &out);
     let loads = plugin.kv().get("loads").cloned();
@@ -375,6 +390,97 @@ pub fn run(wasm: &[u8]) -> Result<(usize, u64), Vec<String>> {
                 &format!("{what} kv bot"),
                 status.as_deref() == Some(want),
                 || format!("{status:?}"),
+            );
+        }
+    }
+
+    // A command (ABI 6): the bot starts a workflow and ends it with the answer.
+    // In a channel for all to see, about a channel to the bot alone, and in a
+    // private message.
+    let text = "say \"hi\" \\ \u{fc} \u{1f600}";
+    for (what, context, channel, msgid, target) in [
+        (
+            "bot command (public)",
+            "public",
+            json!("#lobby"),
+            json!("abc123"),
+            "#lobby",
+        ),
+        (
+            "bot command (private)",
+            "private",
+            json!("#lobby"),
+            json!("abc124"),
+            "alice",
+        ),
+        ("bot command (pm)", "pm", json!(null), json!(null), "alice"),
+    ] {
+        let payload = json!({"source":"alice","account":null,"context":context,"channel":channel,
+            "command":"echo","options":{"text":text},"msgid":msgid});
+        let out = plugin.call("ferrix_on_bot_command", &payload.to_string());
+        if r.outcome(what, &out) {
+            let ok = match out.actions.as_slice() {
+                [Action::BotWorkflow { report }, Action::BotSay { request }] => {
+                    let about = if context == "private" {
+                        &channel
+                    } else {
+                        &Value::Null
+                    };
+                    report["workflow"] == "echo"
+                        && report["state"] == "start"
+                        && report["target"] == target
+                        && report["trigger"] == msgid
+                        && request["target"] == target
+                        && request["text"] == format!("echo: {text}")
+                        && request["reply_to"] == msgid
+                        && request["channel_context"] == *about
+                        && request["workflow"] == "echo"
+                        && request["failed"] != true
+                }
+                _ => false,
+            };
+            r.check(&format!("{what} answer"), ok, || {
+                format!("{:?} refused={:?}", out.actions, out.refused)
+            });
+        }
+    }
+
+    // Decisions about a workflow (ABI 6).
+    let action = |action: &str, content: Value| {
+        json!({"source":"alice","account":null,"operator":false,"target":"#lobby",
+            "action":action,"workflow":"w.1~a","step":null,"content":content})
+        .to_string()
+    };
+    let out = plugin.call("ferrix_on_bot_action", &action("cancel", json!(null)));
+    if r.outcome("bot action cancel", &out) {
+        let want = Action::BotWorkflow {
+            report: json!({"workflow":"w.1~a","state":"cancelled"}),
+        };
+        r.check(
+            "bot action cancel report",
+            out.actions == vec![want],
+            || format!("{:?} refused={:?}", out.actions, out.refused),
+        );
+    }
+    for (what, payload, want) in [
+        (
+            "bot action input",
+            action("input", json!("the \"red\" one")),
+            "alice: input the \"red\" one",
+        ),
+        (
+            "bot action approve",
+            action("approve", json!(null)),
+            "alice: approve",
+        ),
+    ] {
+        let out = plugin.call("ferrix_on_bot_action", &payload);
+        if r.outcome(what, &out) {
+            let stored = plugin.kv().get("action").cloned();
+            r.check(
+                &format!("{what} kv action"),
+                stored.as_deref() == Some(want) && out.actions.is_empty(),
+                || format!("{stored:?} {:?}", out.actions),
             );
         }
     }

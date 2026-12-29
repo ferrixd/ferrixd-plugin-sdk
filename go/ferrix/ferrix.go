@@ -1,4 +1,4 @@
-// Package ferrix is the Go SDK for ferrixd WASM plugins (ABI 5), built with
+// Package ferrix is the Go SDK for ferrixd WASM plugins (ABI 6), built with
 // TinyGo:
 //
 //	tinygo build -target=wasm-unknown -no-debug -o plugin.wasm .
@@ -23,7 +23,7 @@ import (
 )
 
 // ABI is the ferrixd plugin ABI this SDK targets.
-const ABI = 5
+const ABI = 6
 
 // Hook return values.
 const (
@@ -565,6 +565,11 @@ func BotPart(channel, reason string) bool {
 type BotMessage struct {
 	Target, Text, ReplyTo string
 	Notice                bool
+
+	// ABI 6; servers before ferrixd 1.17 ignore these.
+	ChannelContext string // the channel a private answer is about
+	Workflow       string // the workflow this answer ends
+	Failed         bool   // the workflow did not work out
 }
 
 // BotSay lets the plugin's bot speak.
@@ -572,6 +577,15 @@ func BotSay(m BotMessage) bool {
 	js := `{"target":` + Quote(m.Target) + `,"text":` + Quote(m.Text)
 	if m.ReplyTo != "" {
 		js += `,"reply_to":` + Quote(m.ReplyTo)
+	}
+	if m.ChannelContext != "" {
+		js += `,"channel_context":` + Quote(m.ChannelContext)
+	}
+	if m.Workflow != "" {
+		js += `,"workflow":` + Quote(m.Workflow)
+		if m.Failed {
+			js += `,"failed":true`
+		}
 	}
 	if m.Notice {
 		js += `,"notice":true}`
@@ -581,6 +595,18 @@ func BotSay(m BotMessage) bool {
 	p, n := sp(js)
 	return rawBotSay(p, n) == 0
 }
+
+// BotCommands says which commands the bot has (ABI 6): the JSON text
+// {"commands":[...]}, at most 24 KiB. It replaces the list before; best called
+// in ferrix_on_load. Calls arrive in ferrix_on_bot_command. A plugin that calls
+// this does not load on servers before ferrixd 1.17.
+func BotCommands(json string) bool { p, n := sp(json); return rawBotCommands(p, n) == 0 }
+
+// BotWorkflow reports what the bot is doing (ABI 6): the JSON text of a
+// workflow or a step, at most 32 KiB. Everybody in the channel sees it.
+// Decisions arrive in ferrix_on_bot_action. A plugin that calls this does not
+// load on servers before ferrixd 1.17.
+func BotWorkflow(json string) bool { p, n := sp(json); return rawBotWorkflow(p, n) == 0 }
 
 // HTTPRequest queues a request. Headers is a name→value map. It returns the
 // request id (> 0), or -1 not granted, -2 refused, -3 busy.

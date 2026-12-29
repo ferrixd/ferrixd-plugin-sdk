@@ -10,12 +10,20 @@ comptime {
     fx.exportHook("ferrix_on_bot_message", onBotMessage);
     fx.exportHook("ferrix_on_tagmsg", onTagmsg);
     fx.exportHook("ferrix_on_bot_status", onBotStatus);
+    fx.exportHook("ferrix_on_bot_command", onBotCommand);
+    fx.exportHook("ferrix_on_bot_action", onBotAction);
 }
+
+/// The commands of the bot (ABI 6).
+const commands =
+    \\{"commands":[{"name":"echo","description":"Say it again","contexts":["public","private","pm"],"options":[{"name":"text","type":"string","required":true}]}]}
+;
 
 fn onLoad(ev: fx.Json) void {
     fx.logAt(.info, fx.fmt("demo loaded: api={d} plugin={s}", .{ ev.get("api").int() orelse 0, ev.get("plugin").str("") }));
     const loads = if (fx.kvGet("loads")) |v| std.fmt.parseInt(i64, v, 10) catch 0 else 0;
     _ = fx.kvSet("loads", fx.fmt("{d}", .{loads + 1}));
+    _ = fx.botCommands(commands);
 }
 
 fn onMessage(ev: fx.Json) fx.Verdict {
@@ -90,4 +98,38 @@ fn onBotStatus(ev: fx.Json) void {
     else
         fx.fmt("{s} down: {s}", .{ nick, ev.get("reason").str("?") });
     _ = fx.kvSet("bot", status);
+}
+
+/// ABI 6 (ferrixd 1.17): somebody called the command of the bot. The bot shows
+/// that it works on it, and ends that with the answer.
+fn onBotCommand(ev: fx.Json) void {
+    const context = ev.get("context").str("");
+    const channel = ev.get("channel").string();
+    const msgid = ev.get("msgid").string();
+    const source = ev.get("source").str("");
+    const target = if (std.mem.eql(u8, context, "public")) channel orelse source else source;
+    const trigger = if (msgid) |id| fx.fmt(",\"trigger\":{s}", .{fx.quote(id)}) else "";
+    _ = fx.botWorkflow(fx.fmt("{{\"workflow\":\"echo\",\"state\":\"start\",\"target\":{s}{s}}}", .{ fx.quote(target), trigger }));
+    _ = fx.botSay(.{
+        .target = target,
+        .text = fx.fmt("echo: {s}", .{ev.get("options").get("text").str("")}),
+        .reply_to = msgid,
+        .channel_context = if (std.mem.eql(u8, context, "private")) channel else null,
+        .workflow = "echo",
+    });
+}
+
+/// ABI 6 (ferrixd 1.17): somebody stops the work of the bot, or decides about it.
+fn onBotAction(ev: fx.Json) void {
+    const action = ev.get("action").str("");
+    if (std.mem.eql(u8, action, "cancel")) {
+        _ = fx.botWorkflow(fx.fmt("{{\"workflow\":{s},\"state\":\"cancelled\"}}", .{fx.quote(ev.get("workflow").str(""))}));
+        return;
+    }
+    const source = ev.get("source").str("");
+    const decision = if (ev.get("content").string()) |content|
+        fx.fmt("{s}: {s} {s}", .{ source, action, content })
+    else
+        fx.fmt("{s}: {s}", .{ source, action });
+    _ = fx.kvSet("action", decision);
 }

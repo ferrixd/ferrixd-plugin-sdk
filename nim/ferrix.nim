@@ -1,4 +1,4 @@
-## Nim SDK for ferrixd WASM plugins (ABI 5).
+## Nim SDK for ferrixd WASM plugins (ABI 6).
 ##
 ## .. code-block:: nim
 ##   import ferrix
@@ -13,7 +13,7 @@
 
 import std/strutils
 
-const abi* = 5
+const abi* = 6
 ## Largest payload `alloc` accepts; bigger ones fail open.
 const maxPayload* = 2 * 1024 * 1024
 
@@ -53,6 +53,8 @@ proc rawHttpRequest*(p: pointer, l: int32): int32 {.importc: "ferrix_nim_http_re
 proc rawBotJoin*(c: pointer, cl: int32): int32 {.importc: "ferrix_nim_bot_join", codegenDecl: "__attribute__((import_module(\"ferrix\"), import_name(\"bot_join\"))) $# $#$#".}
 proc rawBotPart*(c: pointer, cl: int32, r: pointer, rl: int32): int32 {.importc: "ferrix_nim_bot_part", codegenDecl: "__attribute__((import_module(\"ferrix\"), import_name(\"bot_part\"))) $# $#$#".}
 proc rawBotSay*(p: pointer, l: int32): int32 {.importc: "ferrix_nim_bot_say", codegenDecl: "__attribute__((import_module(\"ferrix\"), import_name(\"bot_say\"))) $# $#$#".}
+proc rawBotCommands*(p: pointer, l: int32): int32 {.importc: "ferrix_nim_bot_commands", codegenDecl: "__attribute__((import_module(\"ferrix\"), import_name(\"bot_commands\"))) $# $#$#".}
+proc rawBotWorkflow*(p: pointer, l: int32): int32 {.importc: "ferrix_nim_bot_workflow", codegenDecl: "__attribute__((import_module(\"ferrix\"), import_name(\"bot_workflow\"))) $# $#$#".}
 {.pop.}
 
 # ---------------------------------------------------------------- memory
@@ -425,13 +427,36 @@ proc botPart*(channel: string, reason = ""): bool {.discardable.} =
   let (r, rl) = sp(reason)
   rawBotPart(c, cl, r, rl) == 0
 
-proc botSay*(target, text: string, replyTo = "", notice = false): bool {.discardable.} =
+proc botSay*(target, text: string, replyTo = "", notice = false,
+             channelContext = "", workflow = "", failed = false): bool {.discardable.} =
   ## Let the plugin's bot speak. `replyTo` is a msgid ("" for none).
+  ## `channelContext` is the channel a private answer is about, `workflow` the one
+  ## this answer ends, `failed` or not (ABI 6; servers before 1.17 ignore them).
   var js = "{\"target\":" & quote(target) & ",\"text\":" & quote(text)
   if replyTo.len > 0: js.add ",\"reply_to\":" & quote(replyTo)
+  if channelContext.len > 0: js.add ",\"channel_context\":" & quote(channelContext)
+  if workflow.len > 0:
+    js.add ",\"workflow\":" & quote(workflow)
+    if failed: js.add ",\"failed\":true"
   js.add(if notice: ",\"notice\":true}" else: ",\"notice\":false}")
   let (p, n) = sp(js)
   rawBotSay(p, n) == 0
+
+proc botCommands*(json: string): bool {.discardable.} =
+  ## Say which commands the bot has (ABI 6): the JSON text `{"commands":[...]}`,
+  ## at most 24 KiB. Replaces the list before; best called in `ferrix_on_load`.
+  ## Calls arrive in `ferrix_on_bot_command`. A plugin that calls this does not
+  ## load on servers before ferrixd 1.17.
+  let (p, n) = sp(json)
+  rawBotCommands(p, n) == 0
+
+proc botWorkflow*(json: string): bool {.discardable.} =
+  ## Report what the bot is doing (ABI 6): the JSON text of a workflow or a
+  ## step, at most 32 KiB. Everybody in the channel sees it. Decisions arrive in
+  ## `ferrix_on_bot_action`. A plugin that calls this does not load on servers
+  ## before ferrixd 1.17.
+  let (p, n) = sp(json)
+  rawBotWorkflow(p, n) == 0
 
 proc httpRequest*(meth, url: string, headers: openArray[(string, string)] = [], body = ""): int32 =
   ## Queue an HTTP request: id (> 0), or -1 not granted, -2 refused, -3 busy.

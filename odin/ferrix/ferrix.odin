@@ -1,4 +1,4 @@
-// Odin SDK for ferrixd WASM plugins (ABI 5).
+// Odin SDK for ferrixd WASM plugins (ABI 6).
 //
 //	import fx "ferrix:ferrix"
 //
@@ -21,7 +21,7 @@ import "base:runtime"
 import "core:mem"
 import "core:strconv"
 
-ABI :: 5
+ABI :: 6
 ALLOW :: i32(0)
 BLOCK :: i32(1)
 
@@ -63,6 +63,8 @@ foreign ferrix {
 	@(link_name="bot_join") raw_bot_join :: proc(c: [^]u8, cl: i32) -> i32 ---
 	@(link_name="bot_part") raw_bot_part :: proc(c: [^]u8, cl: i32, r: [^]u8, rl: i32) -> i32 ---
 	@(link_name="bot_say") raw_bot_say :: proc(p: [^]u8, l: i32) -> i32 ---
+	@(link_name="bot_commands") raw_bot_commands :: proc(p: [^]u8, l: i32) -> i32 ---
+	@(link_name="bot_workflow") raw_bot_workflow :: proc(p: [^]u8, l: i32) -> i32 ---
 }
 
 // ------------------------------------------------------------------ memory
@@ -587,12 +589,28 @@ bot_part :: proc "contextless" (channel: string, reason := "") -> bool {
 }
 
 // Let the plugin's bot speak. `reply_to` is a msgid ("" for none).
-bot_say :: proc(target, text: string, reply_to := "", notice := false) -> bool {
+// `channel_context` is the channel a private answer is about, `workflow` the one
+// this answer ends, `failed` or not (ABI 6; servers before 1.17 ignore them).
+bot_say :: proc(target, text: string, reply_to := "", notice := false, channel_context := "", workflow := "", failed := false) -> bool {
 	reply := cat(`,"reply_to":`, quote(reply_to)) if len(reply_to) > 0 else ""
-	js := cat(`{"target":`, quote(target), `,"text":`, quote(text), reply, `,"notice":true}` if notice else `,"notice":false}`)
+	channel := cat(`,"channel_context":`, quote(channel_context)) if len(channel_context) > 0 else ""
+	ends := cat(`,"workflow":`, quote(workflow), `,"failed":true` if failed else "") if len(workflow) > 0 else ""
+	js := cat(`{"target":`, quote(target), `,"text":`, quote(text), reply, channel, ends, `,"notice":true}` if notice else `,"notice":false}`)
 	p, n := sp(js)
 	return raw_bot_say(p, n) == 0
 }
+
+// Say which commands the bot has (ABI 6): the JSON text `{"commands":[...]}`,
+// at most 24 KiB. Replaces the list before; best called in `ferrix_on_load`.
+// Calls arrive in `ferrix_on_bot_command`. A plugin that calls this does not
+// load on servers before ferrixd 1.17.
+bot_commands :: proc "contextless" (json: string) -> bool { p, n := sp(json); return raw_bot_commands(p, n) == 0 }
+
+// Report what the bot is doing (ABI 6): the JSON text of a workflow or a
+// step, at most 32 KiB. Everybody in the channel sees it. Decisions arrive in
+// `ferrix_on_bot_action`. A plugin that calls this does not load on servers
+// before ferrixd 1.17.
+bot_workflow :: proc "contextless" (json: string) -> bool { p, n := sp(json); return raw_bot_workflow(p, n) == 0 }
 
 // Queue an HTTP request: id (> 0), or -1 not granted, -2 refused, -3 busy.
 // `headers` is a JSON object text such as `{"Accept":"application/json"}`.

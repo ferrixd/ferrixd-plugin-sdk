@@ -2,12 +2,16 @@
 import * as fx from "ferrixd-plugin/assembly";
 export { alloc } from "ferrixd-plugin/assembly";
 
+// The commands of the bot (ABI 6).
+const COMMANDS = '{"commands":[{"name":"echo","description":"Say it again","contexts":["public","private","pm"],"options":[{"name":"text","type":"string","required":true}]}]}';
+
 export function ferrix_on_load(ptr: i32, len: i32): i32 {
   const ev = fx.payload(ptr, len);
   fx.logAt(fx.INFO, "demo loaded: api=" + ev.get("api").int().toString() + " plugin=" + ev.get("plugin").str());
   const stored = fx.kvGet("loads");
   const loads: i64 = stored === null ? 0 : fx.Json.of(stored).int();
   fx.kvSet("loads", (loads + 1).toString());
+  fx.botCommands(COMMANDS);
   return fx.ALLOW;
 }
 
@@ -80,5 +84,33 @@ export function ferrix_on_bot_status(ptr: i32, len: i32): i32 {
   const ev = fx.payload(ptr, len);
   const state = ev.get("connected").bool() ? " up" : " down: " + ev.get("reason").str("?");
   fx.kvSet("bot", ev.get("nick").str() + state);
+  return fx.ALLOW;
+}
+
+// ABI 6 (ferrixd 1.17): somebody called the command of the bot. The bot shows
+// that it works on it, and ends that with the answer.
+export function ferrix_on_bot_command(ptr: i32, len: i32): i32 {
+  const ev = fx.payload(ptr, len);
+  const context = ev.get("context").str();
+  const channel = ev.get("channel").str();
+  const msgid = ev.get("msgid").str();
+  const target = context == "public" ? channel : ev.get("source").str();
+  const trigger = msgid.length > 0 ? ',"trigger":' + fx.quote(msgid) : "";
+  fx.botWorkflow('{"workflow":"echo","state":"start","target":' + fx.quote(target) + trigger + "}");
+  fx.botSay(target, "echo: " + ev.get("options").get("text").str(), msgid, false,
+    context == "private" ? channel : "", "echo");
+  return fx.ALLOW;
+}
+
+// ABI 6 (ferrixd 1.17): somebody stops the work of the bot, or decides about it.
+export function ferrix_on_bot_action(ptr: i32, len: i32): i32 {
+  const ev = fx.payload(ptr, len);
+  const action = ev.get("action").str();
+  if (action == "cancel") {
+    fx.botWorkflow('{"workflow":' + fx.quote(ev.get("workflow").str()) + ',"state":"cancelled"}');
+    return fx.ALLOW;
+  }
+  const content = ev.get("content");
+  fx.kvSet("action", ev.get("source").str() + ": " + action + (content.isString ? " " + content.str() : ""));
   return fx.ALLOW;
 }

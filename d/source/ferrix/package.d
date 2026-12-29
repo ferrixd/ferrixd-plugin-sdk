@@ -1,5 +1,5 @@
 /++
- D SDK for ferrixd WASM plugins (ABI 5), for LDC in `-betterC` mode (no GC,
+ D SDK for ferrixd WASM plugins (ABI 6), for LDC in `-betterC` mode (no GC,
  no druntime, no libc, no WASI).
 
  ---
@@ -26,7 +26,7 @@ public import ferrix.raw;
 
 nothrow @nogc:
 
-enum int ABI = 5;
+enum int ABI = 6;
 enum int ALLOW = 0;
 enum int BLOCK = 1;
 
@@ -474,13 +474,34 @@ bool botPart(const(char)[] channel, const(char)[] reason = "") {
 }
 
 /// Let the plugin's bot speak. `replyTo` is a msgid (empty for none).
-bool botSay(const(char)[] target, const(char)[] text, const(char)[] replyTo = "", bool notice = false) {
+/// `channelContext` is the channel a private answer is about, `workflow` the one
+/// this answer ends, `failed` or not (ABI 6; servers before 1.17 ignore them).
+bool botSay(const(char)[] target, const(char)[] text, const(char)[] replyTo = "", bool notice = false,
+        const(char)[] channelContext = "", const(char)[] workflow = "", bool failed = false) {
     auto js = cat(`{"target":`, quote(target), `,"text":`, quote(text),
         replyTo.length ? cat(`,"reply_to":`, quote(replyTo)) : "",
+        channelContext.length ? cat(`,"channel_context":`, quote(channelContext)) : "",
+        workflow.length ? cat(`,"workflow":`, quote(workflow), failed ? `,"failed":true` : "") : "",
         notice ? `,"notice":true}` : `,"notice":false}`);
     if (js is null) return false;
     return ferrix_bot_say(js.ptr, len32(js)) == 0;
 }
+
+// These two are templates so that only a plugin that calls them imports the
+// host function: every other function here is exported, used or not, and a
+// server before ferrixd 1.17 refuses a module with an import it does not know.
+
+/// Say which commands the bot has (ABI 6): the JSON text `{"commands":[...]}`,
+/// at most 24 KiB. Replaces the list before; best called in `ferrix_on_load`.
+/// Calls arrive in `ferrix_on_bot_command`. A plugin that calls this does not
+/// load on servers before ferrixd 1.17.
+bool botCommands()(const(char)[] json) { return ferrix_bot_commands(json.ptr, len32(json)) == 0; }
+
+/// Report what the bot is doing (ABI 6): the JSON text of a workflow or a
+/// step, at most 32 KiB. Everybody in the channel sees it. Decisions arrive in
+/// `ferrix_on_bot_action`. A plugin that calls this does not load on servers
+/// before ferrixd 1.17.
+bool botWorkflow()(const(char)[] json) { return ferrix_bot_workflow(json.ptr, len32(json)) == 0; }
 
 /// Queue an HTTP request: id (> 0), or -1 not granted, -2 refused, -3 busy.
 /// `headers` is a JSON object text such as `{"Accept":"application/json"}`.
