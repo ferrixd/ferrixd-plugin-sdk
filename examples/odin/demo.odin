@@ -3,6 +3,9 @@ package demo
 
 import fx "ferrix:ferrix"
 
+// The commands of the bot (ABI 6).
+COMMANDS :: `{"commands":[{"name":"echo","description":"Say it again","contexts":["public","private","pm"],"options":[{"name":"text","type":"string","required":true}]}]}`
+
 @(export, link_name = "ferrix_on_load")
 on_load :: proc "c" (ptr, length: i32) -> i32 {
 	context = fx.begin()
@@ -11,6 +14,7 @@ on_load :: proc "c" (ptr, length: i32) -> i32 {
 	stored, found := fx.kv_get("loads")
 	loads := fx.to_int(fx.Json(stored)) if found else 0
 	fx.kv_set("loads", fx.itoa(loads + 1))
+	fx.bot_commands(COMMANDS)
 	return fx.ALLOW
 }
 
@@ -103,5 +107,43 @@ on_bot_status :: proc "c" (ptr, length: i32) -> i32 {
 	nick := fx.str(fx.get(ev, "nick"))
 	status := fx.cat(nick, " up") if fx.to_bool(fx.get(ev, "connected")) else fx.cat(nick, " down: ", fx.str(fx.get(ev, "reason"), "?"))
 	fx.kv_set("bot", status)
+	return fx.ALLOW
+}
+
+// ABI 6 (ferrixd 1.17): somebody called the command of the bot. The bot shows
+// that it works on it, and ends that with the answer.
+@(export, link_name = "ferrix_on_bot_command")
+on_bot_command :: proc "c" (ptr, length: i32) -> i32 {
+	context = fx.begin()
+	ev := fx.payload(ptr, length)
+	place := fx.str(fx.get(ev, "context"))
+	channel := fx.str(fx.get(ev, "channel"))
+	msgid := fx.str(fx.get(ev, "msgid"))
+	target := channel if place == "public" else fx.str(fx.get(ev, "source"))
+	trigger := fx.cat(`,"trigger":`, fx.quote(msgid)) if len(msgid) > 0 else ""
+	fx.bot_workflow(fx.cat(`{"workflow":"echo","state":"start","target":`, fx.quote(target), trigger, "}"))
+	fx.bot_say(
+		target,
+		fx.cat("echo: ", fx.str(fx.get(fx.get(ev, "options"), "text"))),
+		msgid,
+		channel_context = channel if place == "private" else "",
+		workflow = "echo",
+	)
+	return fx.ALLOW
+}
+
+// ABI 6 (ferrixd 1.17): somebody stops the work of the bot, or decides about it.
+@(export, link_name = "ferrix_on_bot_action")
+on_bot_action :: proc "c" (ptr, length: i32) -> i32 {
+	context = fx.begin()
+	ev := fx.payload(ptr, length)
+	action := fx.str(fx.get(ev, "action"))
+	if action == "cancel" {
+		fx.bot_workflow(fx.cat(`{"workflow":`, fx.quote(fx.str(fx.get(ev, "workflow"))), `,"state":"cancelled"}`))
+		return fx.ALLOW
+	}
+	content := fx.get(ev, "content")
+	words := fx.cat(" ", fx.str(content)) if fx.is_string(content) else ""
+	fx.kv_set("action", fx.cat(fx.str(fx.get(ev, "source")), ": ", action, words))
 	return fx.ALLOW
 }

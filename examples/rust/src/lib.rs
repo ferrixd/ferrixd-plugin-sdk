@@ -1,6 +1,9 @@
 //! The demo plugin (see `examples/README.md`) in Rust.
 
-use ferrixd_plugin::{self as fx, BotSay, Json, Level, Verdict};
+use ferrixd_plugin::{self as fx, BotReply, BotSay, Json, Level, Verdict, json};
+
+/// The commands of the bot (ABI 6).
+const COMMANDS: &str = r#"{"commands":[{"name":"echo","description":"Say it again","contexts":["public","private","pm"],"options":[{"name":"text","type":"string","required":true}]}]}"#;
 
 fx::hook!(ferrix_on_load, |ev| {
     let api = ev.get("api").as_i64().unwrap_or(0);
@@ -12,6 +15,7 @@ fx::hook!(ferrix_on_load, |ev| {
         .and_then(|v| v.parse().ok())
         .unwrap_or(0);
     fx::kv_set("loads", (loads + 1).to_string());
+    fx::bot_commands(COMMANDS);
 });
 
 fx::hook!(ferrix_on_message_v2, |ev| on_message(ev));
@@ -97,4 +101,49 @@ fx::hook!(ferrix_on_bot_status, |ev| {
         )
     };
     fx::kv_set("bot", status);
+});
+
+// ABI 6 (ferrixd 1.17): somebody called the command of the bot. The bot shows
+// that it works on it, and ends that with the answer.
+fx::hook!(ferrix_on_bot_command, |ev| {
+    let (source, context) = (ev.str("source"), ev.str("context"));
+    let (channel, msgid) = (ev.opt_str("channel"), ev.opt_str("msgid"));
+    let target = match (context, channel) {
+        ("public", Some(channel)) => channel,
+        _ => source,
+    };
+    let start = json::object([
+        ("workflow", "echo".into()),
+        ("state", "start".into()),
+        ("target", target.into()),
+        ("trigger", msgid.into()),
+    ]);
+    fx::bot_workflow(&start.to_json());
+    let text = format!("echo: {}", ev.get("options").str("text"));
+    let about = channel.filter(|_| context == "private");
+    fx::bot_reply(
+        &BotReply::new(target, &text)
+            .reply_to(msgid)
+            .channel_context(about)
+            .workflow("echo"),
+    );
+});
+
+// ABI 6 (ferrixd 1.17): somebody stops the work of the bot, or decides about it.
+fx::hook!(ferrix_on_bot_action, |ev| {
+    let action = ev.str("action");
+    if action == "cancel" {
+        let report = json::object([
+            ("workflow", ev.str("workflow").into()),
+            ("state", "cancelled".into()),
+        ]);
+        fx::bot_workflow(&report.to_json());
+        return;
+    }
+    let mut decision = format!("{}: {action}", ev.str("source"));
+    if let Some(content) = ev.opt_str("content") {
+        decision.push(' ');
+        decision.push_str(content);
+    }
+    fx::kv_set("action", decision);
 });

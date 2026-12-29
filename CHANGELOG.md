@@ -6,6 +6,47 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-29
+
+Support for plugin ABI 6, which ferrixd 1.17.0 introduces: bots with commands,
+and with work that people can follow and stop. Plugins built with an earlier
+1.x keep working and need no change.
+
+### Added
+
+- **The two host functions and two hooks of ABI 6**, in the specification, the
+  SDK, the mock host and the demo plugin of every language.
+  - `bot_commands` describes the commands of the plugin's bot, and
+    `ferrix_on_bot_command` runs when somebody uses one.
+  - `bot_workflow` reports the progress of the bot's work, and
+    `ferrix_on_bot_action` runs when somebody cancels it or decides about it.
+- **More fields for `bot_say`**: `channel_context`, `workflow` and `failed`.
+  They are optional everywhere, so existing calls compile as before. In Rust
+  they are on the new `BotReply` with `bot_reply()`, in C on
+  `ferrix_bot_message` with `ferrix_bot_reply()`, in C++ on `bot_reply()`.
+- C++ `Text::json_string()` and Zig `quote()` write a value as a JSON string.
+- The conformance scenario has 15 more checks (86 in all).
+
+### Changed
+
+- `ferrix-mockhost` reports ABI 6 to `ferrix_on_load` and in `--version`, and
+  the ABI constant of every SDK is 6.
+- The demo plugins call the new functions, so they need ferrixd 1.17.0. The
+  demo plugins of 1.2.0 run on older servers.
+- Go: `ferrix.BotMessage` has more fields. A literal without field names
+  (`BotMessage{"#x", "hi", …}`) has to name them now.
+
+### Fixed
+
+- `ferrix-mockhost` refuses a `bot_say` request above 8000 bytes, as ferrixd
+  does. It accepted up to 16000.
+
+### Compatibility
+
+- A plugin that calls `bot_commands` or `bot_workflow` needs ferrixd 1.17.0.
+  Any other plugin built with this version still loads on ferrixd 1.4.0 and
+  later, and servers before 1.17.0 never call the two new hooks.
+
 ## [1.2.0] — 2026-12-24
 
 Support for plugin ABI 5, which ferrixd 1.16.0 introduces. Plugins built with
@@ -94,7 +135,8 @@ scenario that every SDK's demo plugin passes.
 - Targets ferrixd plugin ABI 4, which ferrixd has provided since 1.4.0;
   written and tested against the ABI reference of ferrixd 1.8.0.
 
-[Unreleased]: https://github.com/ferrixd/ferrixd-plugin-sdk/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/ferrixd/ferrixd-plugin-sdk/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/ferrixd/ferrixd-plugin-sdk/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/ferrixd/ferrixd-plugin-sdk/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/ferrixd/ferrixd-plugin-sdk/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/ferrixd/ferrixd-plugin-sdk/releases/tag/v1.0.0

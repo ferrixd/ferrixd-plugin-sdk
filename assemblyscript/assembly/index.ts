@@ -1,4 +1,4 @@
-// AssemblyScript SDK for ferrixd WASM plugins (ABI 5).
+// AssemblyScript SDK for ferrixd WASM plugins (ABI 6).
 //
 // In your entry file:
 //
@@ -18,7 +18,7 @@
 import * as raw from "./raw";
 export { raw };
 
-export const ABI: i32 = 5;
+export const ABI: i32 = 6;
 export const ALLOW: i32 = 0;
 export const BLOCK: i32 = 1;
 
@@ -453,13 +453,39 @@ export function botPart(channel: string, reason: string = ""): bool {
   return raw.bot_part(c.ptr, c.len, r.ptr, r.len) == 0;
 }
 
-/** Let the plugin's bot speak. `replyTo` is a msgid ("" for none). */
-export function botSay(target: string, text: string, replyTo: string = "", notice: bool = false): bool {
+/** Let the plugin's bot speak. `replyTo` is a msgid ("" for none).
+ *  `channelContext` is the channel a private answer is about, `workflow` the one
+ *  this answer ends, `failed` or not (ABI 6; servers before 1.17 ignore them). */
+export function botSay(target: string, text: string, replyTo: string = "", notice: bool = false,
+  channelContext: string = "", workflow: string = "", failed: bool = false): bool {
   let js = '{"target":' + quote(target) + ',"text":' + quote(text);
   if (replyTo.length > 0) js += ',"reply_to":' + quote(replyTo);
+  if (channelContext.length > 0) js += ',"channel_context":' + quote(channelContext);
+  if (workflow.length > 0) {
+    js += ',"workflow":' + quote(workflow);
+    if (failed) js += ',"failed":true';
+  }
   js += notice ? ',"notice":true}' : ',"notice":false}';
   const b = utf8(js);
   return raw.bot_say(b.ptr, b.len) == 0;
+}
+
+/** Say which commands the bot has (ABI 6): the JSON text `{"commands":[...]}`, at
+ *  most 24 KiB. Replaces the list before; best called in `ferrix_on_load`. Calls
+ *  arrive in `ferrix_on_bot_command`. A plugin that calls this does not load on
+ *  servers before ferrixd 1.17. */
+export function botCommands(json: string): bool {
+  const b = utf8(json);
+  return raw.bot_commands(b.ptr, b.len) == 0;
+}
+
+/** Report what the bot is doing (ABI 6): the JSON text of a workflow or a step,
+ *  at most 32 KiB. Everybody in the channel sees it. Decisions arrive in
+ *  `ferrix_on_bot_action`. A plugin that calls this does not load on servers
+ *  before ferrixd 1.17. */
+export function botWorkflow(json: string): bool {
+  const b = utf8(json);
+  return raw.bot_workflow(b.ptr, b.len) == 0;
 }
 
 /** Queue an HTTP request; returns its id (> 0) or -1 not granted, -2 refused, -3 busy.

@@ -1,4 +1,4 @@
-//! Rust SDK for [ferrixd](https://github.com/ferrixd/ferrixd) WASM plugins (ABI 5).
+//! Rust SDK for [ferrixd](https://github.com/ferrixd/ferrixd) WASM plugins (ABI 6).
 //!
 //! ```no_run
 //! use ferrixd_plugin::{self as fx, Json, Verdict};
@@ -26,7 +26,7 @@ use std::cell::RefCell;
 pub use json::Json;
 
 /// ABI level this SDK targets.
-pub const ABI: u32 = 5;
+pub const ABI: u32 = 6;
 
 /// Largest payload `alloc` accepts (bytes). The host never frees what `alloc`
 /// returns, so the SDK keeps **one** buffer, grown to the largest payload seen
@@ -120,6 +120,8 @@ pub mod raw {
         pub fn bot_join(cptr: *const u8, clen: i32) -> i32;
         pub fn bot_part(cptr: *const u8, clen: i32, rptr: *const u8, rlen: i32) -> i32;
         pub fn bot_say(ptr: *const u8, len: i32) -> i32;
+        pub fn bot_commands(ptr: *const u8, len: i32) -> i32;
+        pub fn bot_workflow(ptr: *const u8, len: i32) -> i32;
     }
 }
 
@@ -206,6 +208,12 @@ pub mod raw {
         0
     }
     pub unsafe fn bot_say(ptr: *const u8, len: i32) -> i32 {
+        0
+    }
+    pub unsafe fn bot_commands(ptr: *const u8, len: i32) -> i32 {
+        0
+    }
+    pub unsafe fn bot_workflow(ptr: *const u8, len: i32) -> i32 {
         0
     }
 }
@@ -631,7 +639,8 @@ pub fn bot_part(channel: &str, reason: &str) -> bool {
     unsafe { raw::bot_part(cp, cl, rp, rl) == 0 }
 }
 
-/// What the bot says (`bot_say`).
+/// What the bot says (`bot_say`). [`BotReply`] can say more: the answer to a
+/// command, or the end of a workflow.
 #[derive(Debug, Clone, Default)]
 pub struct BotSay<'a> {
     pub target: &'a str,
@@ -645,15 +654,132 @@ pub struct BotSay<'a> {
 
 /// Let the bot speak (`bot`).
 pub fn bot_say(msg: &BotSay<'_>) -> bool {
-    let json = json::object([
-        ("target", msg.target.into()),
-        ("text", msg.text.into()),
-        ("reply_to", msg.reply_to.into()),
-        ("notice", msg.notice.into()),
-    ])
-    .to_json();
+    bot_reply(&BotReply {
+        target: msg.target,
+        text: msg.text,
+        reply_to: msg.reply_to,
+        notice: msg.notice,
+        ..BotReply::default()
+    })
+}
+
+/// Like [`BotSay`], with the fields of ABI 6. Servers before ferrixd 1.17
+/// ignore those. Build it with [`BotReply::new`] and the methods:
+///
+/// ```no_run
+/// use ferrixd_plugin::{self as fx, BotReply};
+///
+/// fx::bot_reply(&BotReply::new("#help", "Done.").workflow("w1"));
+/// ```
+#[derive(Debug, Clone, Default)]
+#[non_exhaustive]
+pub struct BotReply<'a> {
+    pub target: &'a str,
+    /// May contain line breaks (split host-side, ≤ 8 lines, ≤ 4000 bytes).
+    pub text: &'a str,
+    /// A `msgid` to reply to (thread reply).
+    pub reply_to: Option<&'a str>,
+    /// Send a NOTICE instead of a PRIVMSG.
+    pub notice: bool,
+    /// The channel a private answer is about.
+    pub channel_context: Option<&'a str>,
+    /// The workflow this answer ends.
+    pub workflow: Option<&'a str>,
+    /// The workflow did not work out.
+    pub failed: bool,
+}
+
+impl<'a> BotReply<'a> {
+    #[must_use]
+    pub fn new(target: &'a str, text: &'a str) -> Self {
+        BotReply {
+            target,
+            text,
+            ..BotReply::default()
+        }
+    }
+
+    /// Answer the message with this `msgid`, if there is one.
+    #[must_use]
+    pub fn reply_to(mut self, msgid: impl Into<Option<&'a str>>) -> Self {
+        self.reply_to = msgid.into();
+        self
+    }
+
+    /// Send a NOTICE instead of a PRIVMSG.
+    #[must_use]
+    pub fn notice(mut self) -> Self {
+        self.notice = true;
+        self
+    }
+
+    /// Name the channel a private answer is about, if there is one.
+    #[must_use]
+    pub fn channel_context(mut self, channel: impl Into<Option<&'a str>>) -> Self {
+        self.channel_context = channel.into();
+        self
+    }
+
+    /// End this workflow with the answer.
+    #[must_use]
+    pub fn workflow(mut self, id: &'a str) -> Self {
+        self.workflow = Some(id);
+        self
+    }
+
+    /// End this workflow with the answer, as one that did not work out.
+    #[must_use]
+    pub fn failed_workflow(mut self, id: &'a str) -> Self {
+        self.workflow = Some(id);
+        self.failed = true;
+        self
+    }
+
+    fn to_json(&self) -> String {
+        let mut fields = vec![
+            ("target".to_owned(), self.target.into()),
+            ("text".to_owned(), self.text.into()),
+            ("reply_to".to_owned(), self.reply_to.into()),
+            ("notice".to_owned(), self.notice.into()),
+        ];
+        if let Some(channel) = self.channel_context {
+            fields.push(("channel_context".to_owned(), channel.into()));
+        }
+        if let Some(id) = self.workflow {
+            fields.push(("workflow".to_owned(), id.into()));
+            fields.push(("failed".to_owned(), self.failed.into()));
+        }
+        Json::Object(fields.into_iter().collect()).to_json()
+    }
+}
+
+/// Let the bot answer (`bot`).
+pub fn bot_reply(msg: &BotReply<'_>) -> bool {
+    let json = msg.to_json();
     // SAFETY: as above.
     unsafe { raw::bot_say(json.as_ptr(), len(json.as_bytes())) == 0 }
+}
+
+/// Say which commands the bot has (`bot`, ABI 6): the JSON text
+/// `{"commands":[…]}`, at most 24 KiB. Replaces the list before; best called
+/// in `ferrix_on_load`. Calls arrive in `ferrix_on_bot_command`. `false` if
+/// the list is not valid (the server logs why). A plugin that calls this does
+/// not load on servers before ferrixd 1.17.
+pub fn bot_commands(json: &str) -> bool {
+    let (p, l) = s!(json);
+    // SAFETY: as above.
+    unsafe { raw::bot_commands(p, l) == 0 }
+}
+
+/// Report what the bot is doing (`bot`, ABI 6): the JSON text of a workflow
+/// or a step, at most 32 KiB. Everybody in the channel sees it. Decisions
+/// arrive in `ferrix_on_bot_action`. End a workflow with
+/// [`BotReply::workflow`], or with a last report. A plugin that calls this
+/// does not load on servers before ferrixd 1.17.
+pub fn bot_workflow(json: &str) -> bool {
+    let (p, l) = s!(json);
+    // SAFETY: as above.
+    unsafe { raw::bot_workflow(p, l) == 0 }
 }
 
 /// Shorthand for a plain bot message.
@@ -676,6 +802,22 @@ mod tests {
         assert_eq!(a, b);
         assert_eq!(alloc(-1), i32::MAX);
         assert_eq!(alloc(i32::try_from(MAX_PAYLOAD + 1).unwrap()), i32::MAX);
+    }
+
+    #[test]
+    fn replies() {
+        assert_eq!(
+            BotReply::new("bob", "hi").reply_to("m1").to_json(),
+            r#"{"target":"bob","text":"hi","reply_to":"m1","notice":false}"#
+        );
+        assert_eq!(
+            BotReply::new("bob", "hi")
+                .notice()
+                .channel_context("#a")
+                .failed_workflow("w")
+                .to_json(),
+            r##"{"target":"bob","text":"hi","reply_to":null,"notice":true,"channel_context":"#a","workflow":"w","failed":true}"##
+        );
     }
 
     #[test]

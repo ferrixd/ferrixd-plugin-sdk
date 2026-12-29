@@ -12,6 +12,9 @@ import (
 
 func main() {}
 
+// The commands of the bot (ABI 6).
+const commands = `{"commands":[{"name":"echo","description":"Say it again","contexts":["public","private","pm"],"options":[{"name":"text","type":"string","required":true}]}]}`
+
 //go:wasmexport ferrix_on_load
 func onLoad(ptr, length int32) int32 {
 	ev := fx.Payload(ptr, length)
@@ -22,6 +25,7 @@ func onLoad(ptr, length int32) int32 {
 		loads, _ = strconv.ParseInt(v, 10, 64)
 	}
 	fx.KvSet("loads", fx.Itoa(loads+1))
+	fx.BotCommands(commands)
 	return fx.Allow
 }
 
@@ -121,5 +125,49 @@ func onBotStatus(ptr, length int32) int32 {
 		status += " down: " + ev.Get("reason").Str("?")
 	}
 	fx.KvSet("bot", status)
+	return fx.Allow
+}
+
+// ABI 6 (ferrixd 1.17): somebody called the command of the bot. The bot shows
+// that it works on it, and ends that with the answer.
+//
+//go:wasmexport ferrix_on_bot_command
+func onBotCommand(ptr, length int32) int32 {
+	ev := fx.Payload(ptr, length)
+	context, channel, msgid := ev.Get("context").Str(""), ev.Get("channel").Str(""), ev.Get("msgid").Str("")
+	target, about := ev.Get("source").Str(""), ""
+	switch context {
+	case "public":
+		target = channel
+	case "private":
+		about = channel
+	}
+	start := `{"workflow":"echo","state":"start","target":` + fx.Quote(target)
+	if msgid != "" {
+		start += `,"trigger":` + fx.Quote(msgid)
+	}
+	fx.BotWorkflow(start + "}")
+	fx.BotSay(fx.BotMessage{
+		Target: target, Text: "echo: " + ev.Get("options").Get("text").Str(""), ReplyTo: msgid,
+		ChannelContext: about, Workflow: "echo",
+	})
+	return fx.Allow
+}
+
+// ABI 6 (ferrixd 1.17): somebody stops the work of the bot, or decides about it.
+//
+//go:wasmexport ferrix_on_bot_action
+func onBotAction(ptr, length int32) int32 {
+	ev := fx.Payload(ptr, length)
+	action := ev.Get("action").Str("")
+	if action == "cancel" {
+		fx.BotWorkflow(`{"workflow":` + fx.Quote(ev.Get("workflow").Str("")) + `,"state":"cancelled"}`)
+		return fx.Allow
+	}
+	decision := ev.Get("source").Str("") + ": " + action
+	if content, ok := ev.Get("content").String(); ok {
+		decision += " " + content
+	}
+	fx.KvSet("action", decision)
 	return fx.Allow
 }

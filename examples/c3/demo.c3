@@ -2,6 +2,9 @@
 module demo;
 import ferrix;
 
+// The commands of the bot (ABI 6).
+const String COMMANDS = `{"commands":[{"name":"echo","description":"Say it again","contexts":["public","private","pm"],"options":[{"name":"text","type":"string","required":true}]}]}`;
+
 fn int on_load(int ptr, int len) @export("ferrix_on_load")
 {
 	ferrix::begin();
@@ -10,6 +13,7 @@ fn int on_load(int ptr, int len) @export("ferrix_on_load")
 	String stored;
 	long loads = ferrix::kv_get("loads", &stored) ? (Json){ stored }.to_int() : 0;
 	ferrix::kv_set("loads", ferrix::itoa(loads + 1));
+	ferrix::bot_commands(COMMANDS);
 	return ferrix::ALLOW;
 }
 
@@ -110,5 +114,39 @@ fn int on_bot_status(int ptr, int len) @export("ferrix_on_bot_status")
 		? ferrix::cat(nick, " up")
 		: ferrix::cat(nick, " down: ", ev.get("reason").str("?"));
 	ferrix::kv_set("bot", status);
+	return ferrix::ALLOW;
+}
+
+// ABI 6 (ferrixd 1.17): somebody called the command of the bot. The bot shows
+// that it works on it, and ends that with the answer.
+fn int on_bot_command(int ptr, int len) @export("ferrix_on_bot_command")
+{
+	ferrix::begin();
+	Json ev = ferrix::payload(ptr, len);
+	String context = ev.get("context").str();
+	String channel = ev.get("channel").str();
+	String msgid = ev.get("msgid").str();
+	String target = ferrix::eq(context, "public") ? channel : ev.get("source").str();
+	String trigger = msgid.len > 0 ? ferrix::cat(`,"trigger":`, ferrix::quote(msgid)) : "";
+	ferrix::bot_workflow(ferrix::cat(`{"workflow":"echo","state":"start","target":`, ferrix::quote(target), trigger, "}"));
+	ferrix::bot_say(target, ferrix::cat("echo: ", ev.get("options").get("text").str()), msgid,
+		channel_context: ferrix::eq(context, "private") ? channel : "", workflow: "echo");
+	return ferrix::ALLOW;
+}
+
+// ABI 6 (ferrixd 1.17): somebody stops the work of the bot, or decides about it.
+fn int on_bot_action(int ptr, int len) @export("ferrix_on_bot_action")
+{
+	ferrix::begin();
+	Json ev = ferrix::payload(ptr, len);
+	String action = ev.get("action").str();
+	if (ferrix::eq(action, "cancel"))
+	{
+		ferrix::bot_workflow(ferrix::cat(`{"workflow":`, ferrix::quote(ev.get("workflow").str()), `,"state":"cancelled"}`));
+		return ferrix::ALLOW;
+	}
+	Json content = ev.get("content");
+	String words = content.is_string() ? ferrix::cat(" ", content.str()) : "";
+	ferrix::kv_set("action", ferrix::cat(ev.get("source").str(), ": ", action, words));
 	return ferrix::ALLOW;
 }

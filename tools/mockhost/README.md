@@ -2,7 +2,7 @@
 
 A test host for [ferrixd](https://github.com/ferrixd/ferrixd) WebAssembly
 plugins. It loads a module with the same wasmi engine and limits as ferrixd
-(fuel, 16 MiB memory cap, start-section execution), implements all 27
+(fuel, 16 MiB memory cap, start-section execution), implements all 29
 `ferrix` host functions with ferrixd's contracts, and records what a plugin
 did instead of doing it.
 

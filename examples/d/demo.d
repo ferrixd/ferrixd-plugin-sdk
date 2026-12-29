@@ -7,6 +7,9 @@ mixin FerrixAlloc;
 
 extern (C) nothrow @nogc:
 
+/// The commands of the bot (ABI 6).
+enum COMMANDS = `{"commands":[{"name":"echo","description":"Say it again","contexts":["public","private","pm"],"options":[{"name":"text","type":"string","required":true}]}]}`;
+
 export int ferrix_on_load(int ptr, int len) {
     auto ev = payload(ptr, len);
     logAt(Level.info, cat("demo loaded: api=", ev["api"].toInt, " plugin=", ev["plugin"].str));
@@ -14,6 +17,7 @@ export int ferrix_on_load(int ptr, int len) {
     auto stored = kvGet("loads", found);
     const loads = found ? Json(stored).toInt : 0;
     kvSet("loads", cat(loads + 1));
+    botCommands(COMMANDS);
     return ALLOW;
 }
 
@@ -85,5 +89,33 @@ export int ferrix_on_bot_status(int ptr, int len) {
     auto ev = payload(ptr, len);
     auto nick = ev["nick"].str;
     kvSet("bot", ev["connected"].toBool ? cat(nick, " up") : cat(nick, " down: ", ev["reason"].str("?")));
+    return ALLOW;
+}
+
+/// ABI 6 (ferrixd 1.17): somebody called the command of the bot. The bot shows
+/// that it works on it, and ends that with the answer.
+export int ferrix_on_bot_command(int ptr, int len) {
+    auto ev = payload(ptr, len);
+    auto context = ev["context"].str;
+    auto channel = ev["channel"].str;
+    auto msgid = ev["msgid"].str;
+    auto target = context == "public" ? channel : ev["source"].str;
+    botWorkflow(cat(`{"workflow":"echo","state":"start","target":`, quote(target),
+        msgid.length ? cat(`,"trigger":`, quote(msgid)) : "", "}"));
+    botSay(target, cat("echo: ", ev["options"]["text"].str), msgid, false,
+        context == "private" ? channel : "", "echo");
+    return ALLOW;
+}
+
+/// ABI 6 (ferrixd 1.17): somebody stops the work of the bot, or decides about it.
+export int ferrix_on_bot_action(int ptr, int len) {
+    auto ev = payload(ptr, len);
+    auto action = ev["action"].str;
+    if (action == "cancel") {
+        botWorkflow(cat(`{"workflow":`, quote(ev["workflow"].str), `,"state":"cancelled"}`));
+        return ALLOW;
+    }
+    auto content = ev["content"];
+    kvSet("action", cat(ev["source"].str, ": ", action, content.isString ? cat(" ", content.str) : ""));
     return ALLOW;
 }

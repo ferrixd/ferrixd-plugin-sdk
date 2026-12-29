@@ -27,3 +27,5 @@
 @external("ferrix", "bot_join") export declare function bot_join(c: usize, cl: i32): i32;
 @external("ferrix", "bot_part") export declare function bot_part(c: usize, cl: i32, r: usize, rl: i32): i32;
 @external("ferrix", "bot_say") export declare function bot_say(p: usize, l: i32): i32;
+@external("ferrix", "bot_commands") export declare function bot_commands(p: usize, l: i32): i32;
+@external("ferrix", "bot_workflow") export declare function bot_workflow(p: usize, l: i32): i32;

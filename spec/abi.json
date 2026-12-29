@@ -1,8 +1,9 @@
 {
-  "abi": 5,
+  "abi": 6,
   "levels": {
     "4": { "ferrixd": "1.4.0" },
-    "5": { "ferrixd": "1.16.0", "added": ["ferrix_on_tagmsg", "ferrix_on_bot_status"] }
+    "5": { "ferrixd": "1.16.0", "added": ["ferrix_on_tagmsg", "ferrix_on_bot_status"] },
+    "6": { "ferrixd": "1.17.0", "added": ["ferrix_on_bot_command", "ferrix_on_bot_action", "bot_commands", "bot_workflow"] }
   },
   "module": "ferrix",
   "notes": "Machine-readable summary of the ferrixd plugin ABI (docs/reference/plugin-abi.md in ferrixd). Every SDK in this repository binds exactly these imports and hooks; scripts/check-bindings.py verifies it.",
@@ -33,7 +34,9 @@
       "ferrix_on_load": ["api", "plugin", "granted"],
       "ferrix_on_http_response": ["id", "status", "headers", "body", "error"],
       "ferrix_on_bot_message": ["source", "account", "target", "channel", "private", "text", "msgid"],
-      "ferrix_on_bot_status": ["nick", "connected", "reason"]
+      "ferrix_on_bot_status": ["nick", "connected", "reason"],
+      "ferrix_on_bot_command": ["source", "account", "context", "channel", "command", "options", "msgid"],
+      "ferrix_on_bot_action": ["source", "account", "operator", "target", "action", "workflow", "step", "content"]
     },
     "signature": { "params": ["i32", "i32"], "results": ["i32"] }
   },
@@ -64,7 +67,9 @@
     "http_request":    { "params": ["i32", "i32"], "results": ["i32"], "capability": "http" },
     "bot_join":        { "params": ["i32", "i32"], "results": ["i32"], "capability": "bot" },
     "bot_part":        { "params": ["i32", "i32", "i32", "i32"], "results": ["i32"], "capability": "bot" },
-    "bot_say":         { "params": ["i32", "i32"], "results": ["i32"], "capability": "bot" }
+    "bot_say":         { "params": ["i32", "i32"], "results": ["i32"], "capability": "bot" },
+    "bot_commands":    { "params": ["i32", "i32"], "results": ["i32"], "capability": "bot" },
+    "bot_workflow":    { "params": ["i32", "i32"], "results": ["i32"], "capability": "bot" }
   },
   "limits": {
     "fuel_per_call": 5000000,
@@ -79,6 +84,8 @@
     "http_inflight": 4,
     "http_response_bytes": 262144,
     "bot_say_bytes": 4000,
+    "bot_commands_bytes": 24576,
+    "bot_workflow_bytes": 32768,
     "kv_keys": 256,
     "kv_key_bytes": 128,
     "kv_value_bytes": 8192,

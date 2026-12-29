@@ -59,3 +59,7 @@ int ferrix_bot_join(const(char)* c, int cl);
 int ferrix_bot_part(const(char)* c, int cl, const(char)* r, int rl);
 @llvmAttr("wasm-import-module", "ferrix") @llvmAttr("wasm-import-name", "bot_say")
 int ferrix_bot_say(const(char)* p, int l);
+@llvmAttr("wasm-import-module", "ferrix") @llvmAttr("wasm-import-name", "bot_commands")
+int ferrix_bot_commands(const(char)* p, int l);
+@llvmAttr("wasm-import-module", "ferrix") @llvmAttr("wasm-import-name", "bot_workflow")
+int ferrix_bot_workflow(const(char)* p, int l);

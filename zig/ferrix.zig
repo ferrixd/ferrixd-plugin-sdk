@@ -1,4 +1,4 @@
-//! Zig SDK for ferrixd WASM plugins (ABI 5).
+//! Zig SDK for ferrixd WASM plugins (ABI 6).
 //!
 //!     const fx = @import("ferrix");
 //!     comptime { fx.exportHook("ferrix_on_join", onJoin); }
@@ -12,7 +12,7 @@
 //! largest payload seen (the host never frees what `alloc` returns).
 const std = @import("std");
 
-pub const abi = 5;
+pub const abi = 6;
 /// Largest payload `alloc` accepts; bigger ones fail open.
 pub const max_payload = 2 * 1024 * 1024;
 
@@ -49,6 +49,8 @@ pub const raw = struct {
     pub extern "ferrix" fn bot_join(c: [*]const u8, cl: i32) i32;
     pub extern "ferrix" fn bot_part(c: [*]const u8, cl: i32, r: [*]const u8, rl: i32) i32;
     pub extern "ferrix" fn bot_say(p: [*]const u8, l: i32) i32;
+    pub extern "ferrix" fn bot_commands(p: [*]const u8, l: i32) i32;
+    pub extern "ferrix" fn bot_workflow(p: [*]const u8, l: i32) i32;
 };
 
 fn len32(s: []const u8) i32 {
@@ -466,6 +468,12 @@ pub const BotSay = struct {
     text: []const u8,
     reply_to: ?[]const u8 = null,
     notice: bool = false,
+    /// The channel a private answer is about (ABI 6; older servers ignore it).
+    channel_context: ?[]const u8 = null,
+    /// The workflow this answer ends (ABI 6; older servers ignore it).
+    workflow: ?[]const u8 = null,
+    /// The workflow did not work out.
+    failed: bool = false,
 };
 
 /// Let the plugin's bot speak.
@@ -480,8 +488,40 @@ pub fn botSay(msg: BotSay) bool {
         out.appendSlice(a, ",\"reply_to\":") catch return false;
         writeJsonString(&out, r) catch return false;
     }
+    if (msg.channel_context) |c| {
+        out.appendSlice(a, ",\"channel_context\":") catch return false;
+        writeJsonString(&out, c) catch return false;
+    }
+    if (msg.workflow) |w| {
+        out.appendSlice(a, ",\"workflow\":") catch return false;
+        writeJsonString(&out, w) catch return false;
+        if (msg.failed) out.appendSlice(a, ",\"failed\":true") catch return false;
+    }
     out.appendSlice(a, if (msg.notice) ",\"notice\":true}" else ",\"notice\":false}") catch return false;
     return raw.bot_say(out.items.ptr, len32(out.items)) == 0;
+}
+
+/// Say which commands the bot has (ABI 6): the JSON text `{"commands":[...]}`,
+/// at most 24 KiB. Replaces the list before; best called in `ferrix_on_load`.
+/// Calls arrive in `ferrix_on_bot_command`. A plugin that calls this does not
+/// load on servers before ferrixd 1.17.
+pub fn botCommands(json: []const u8) bool {
+    return raw.bot_commands(json.ptr, len32(json)) == 0;
+}
+
+/// Report what the bot is doing (ABI 6): the JSON text of a workflow or a
+/// step, at most 32 KiB. Everybody in the channel sees it. Decisions arrive in
+/// `ferrix_on_bot_action`. A plugin that calls this does not load on servers
+/// before ferrixd 1.17.
+pub fn botWorkflow(json: []const u8) bool {
+    return raw.bot_workflow(json.ptr, len32(json)) == 0;
+}
+
+/// `s` as a JSON string with its quotes, for the texts above (per-call arena).
+pub fn quote(s: []const u8) []const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    writeJsonString(&out, s) catch return "\"\"";
+    return out.items;
 }
 
 pub const HttpError = error{ NotGranted, Refused, Busy };
