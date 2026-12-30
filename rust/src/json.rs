@@ -5,7 +5,14 @@
 //! Parsing is lenient about what ferrixd may add later (unknown fields are
 //! simply carried along), strict about syntax: a malformed payload yields
 //! `None`, never a panic.
+//!
+//! [`Json`] is a tree of the whole text. That is the simple way, and fine for
+//! most payloads. A hook call may only take so many instructions, though (five
+//! million, unless the operator changes it), and the answer to an HTTP request
+//! can be long: [`Reader`] goes through such a text once, and copies only what
+//! you ask for.
 
+use std::borrow::Cow;
 use std::fmt::Write as _;
 
 /// A parsed JSON value.
@@ -25,14 +32,9 @@ impl Json {
     /// Parse a complete JSON document.
     #[must_use]
     pub fn parse(text: &str) -> Option<Json> {
-        let mut p = Parser {
-            s: text.as_bytes(),
-            i: 0,
-            depth: 0,
-        };
-        let value = p.value()?;
-        p.ws();
-        (p.i == p.s.len()).then_some(value)
+        let mut reader = Reader::new(text);
+        let value = reader.value();
+        reader.finish().then_some(value)
     }
 
     /// Field of an object (`Json::Null` when absent or not an object).
@@ -213,21 +215,35 @@ impl<T: Into<Json>> From<Option<T>> for Json {
     }
 }
 
+/// How many bytes come before the first that `special` wants. wasmi charges
+/// fuel for every step, so what is not in the way is passed over in a loop
+/// that does nothing else.
+fn run(text: &str, special: impl Fn(u8) -> bool) -> usize {
+    text.bytes().position(special).unwrap_or(text.len())
+}
+
 /// Append `s` to `out` as a quoted JSON string.
 pub fn push_string(out: &mut String, s: &str) {
+    out.reserve(s.len() + 2);
     out.push('"');
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => {
-                let _ = write!(out, "\\u{:04x}", c as u32);
+    let mut rest = s;
+    loop {
+        let plain = run(rest, |b| b < 0x20 || b == b'"' || b == b'\\');
+        out.push_str(&rest[..plain]);
+        let Some(byte) = rest.as_bytes().get(plain) else {
+            break;
+        };
+        match byte {
+            b'"' => out.push_str("\\\""),
+            b'\\' => out.push_str("\\\\"),
+            b'\n' => out.push_str("\\n"),
+            b'\r' => out.push_str("\\r"),
+            b'\t' => out.push_str("\\t"),
+            _ => {
+                let _ = write!(out, "\\u{byte:04x}");
             }
-            c => out.push(c),
         }
+        rest = &rest[plain + 1..];
     }
     out.push('"');
 }
@@ -246,179 +262,383 @@ pub fn object<const N: usize>(fields: [(&str, Json); N]) -> Json {
     Json::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
 }
 
-struct Parser<'a> {
-    s: &'a [u8],
-    i: usize,
-    depth: u32,
+/// Reads a JSON text piece by piece, with few instructions and few copies.
+///
+/// Each method takes one value. One of another type is passed over and counts
+/// as empty (`""`, 0, `false`, no fields, no items). After an error in the
+/// text, everything is empty; [`finish`](Reader::finish) tells.
+///
+/// ```
+/// use ferrixd_plugin::json::Reader;
+///
+/// let mut names = Vec::new();
+/// let mut reader = Reader::new(r#"{"next": 3, "users": [{"name": "ada", "age": 36}]}"#);
+/// reader.object(|key, r| match key {
+///     "users" => r.array(|r| {
+///         r.object(|key, r| match key {
+///             "name" => names.push(r.string().into_owned()),
+///             _ => r.skip(),
+///         });
+///     }),
+///     _ => r.skip(),
+/// });
+/// assert!(reader.finish());
+/// assert_eq!(names, ["ada"]);
+/// ```
+#[derive(Debug, Clone)]
+pub struct Reader<'a> {
+    rest: &'a str,
+    failed: bool,
+    escapes_left: usize,
 }
 
-impl Parser<'_> {
-    fn ws(&mut self) {
-        while self.i < self.s.len() && matches!(self.s[self.i], b' ' | b'\t' | b'\n' | b'\r') {
-            self.i += 1;
+impl<'a> Reader<'a> {
+    #[must_use]
+    pub fn new(text: &'a str) -> Self {
+        Reader {
+            rest: text,
+            failed: false,
+            escapes_left: usize::MAX,
         }
     }
 
-    fn eat(&mut self, b: u8) -> bool {
-        self.ws();
-        if self.s.get(self.i) == Some(&b) {
-            self.i += 1;
-            true
-        } else {
-            false
+    /// Fail when the strings that are read (not those that are skipped) have
+    /// more than `count` escapes such as `\n` in total. Each takes as many
+    /// instructions as dozens of other characters, so a text from outside
+    /// could use up what a hook call has.
+    #[must_use]
+    pub fn max_escapes(mut self, count: usize) -> Self {
+        self.escapes_left = count;
+        self
+    }
+
+    /// Whether there was no error so far.
+    #[must_use]
+    pub fn is_ok(&self) -> bool {
+        !self.failed
+    }
+
+    /// Whether there was no error, and nothing is left.
+    #[must_use]
+    pub fn finish(mut self) -> bool {
+        self.peek();
+        !self.failed && self.rest.is_empty()
+    }
+
+    fn fail(&mut self) {
+        self.failed = true;
+        self.rest = "";
+    }
+
+    /// The next byte that is no space; 0 at the end.
+    fn peek(&mut self) -> u8 {
+        loop {
+            match self.rest.as_bytes().first() {
+                Some(b' ' | b'\t' | b'\n' | b'\r') => self.rest = &self.rest[1..],
+                other => return other.copied().unwrap_or(0),
+            }
         }
     }
 
-    fn lit(&mut self, word: &[u8], value: Json) -> Option<Json> {
-        if self.s[self.i..].starts_with(word) {
-            self.i += word.len();
-            Some(value)
-        } else {
-            None
+    /// Go past `byte` (not 0), if it is next.
+    fn eat(&mut self, byte: u8) -> bool {
+        let there = self.peek() == byte;
+        if there {
+            self.rest = &self.rest[1..];
+        }
+        there
+    }
+
+    /// Call `field` with each key of an object. It has to take the value, or
+    /// to [`skip`](Reader::skip) it.
+    pub fn object(&mut self, mut field: impl FnMut(&str, &mut Self)) {
+        if !self.eat(b'{') {
+            return self.skip();
+        }
+        if self.eat(b'}') {
+            return;
+        }
+        loop {
+            if !self.eat(b'"') {
+                return self.fail();
+            }
+            let key = self.string_after_quote();
+            if !self.eat(b':') {
+                return self.fail();
+            }
+            field(&key, self);
+            if self.eat(b'}') {
+                return;
+            }
+            if !self.eat(b',') {
+                return self.fail();
+            }
         }
     }
 
-    fn value(&mut self) -> Option<Json> {
-        self.ws();
-        match *self.s.get(self.i)? {
-            b'{' => self.nested(|p| p.object()),
-            b'[' => self.nested(|p| p.array()),
-            b'"' => self.string().map(Json::String),
-            b't' => self.lit(b"true", Json::Bool(true)),
-            b'f' => self.lit(b"false", Json::Bool(false)),
-            b'n' => self.lit(b"null", Json::Null),
-            b'-' | b'0'..=b'9' => self.number(),
+    /// Call `item` for each value of an array. It has to take it, or to
+    /// [`skip`](Reader::skip) it.
+    pub fn array(&mut self, mut item: impl FnMut(&mut Self)) {
+        if !self.eat(b'[') {
+            return self.skip();
+        }
+        if self.eat(b']') {
+            return;
+        }
+        loop {
+            item(self);
+            if self.eat(b']') {
+                return;
+            }
+            if !self.eat(b',') {
+                return self.fail();
+            }
+        }
+    }
+
+    /// A string. Without escapes, it is not copied.
+    pub fn string(&mut self) -> Cow<'a, str> {
+        if self.eat(b'"') {
+            return self.string_after_quote();
+        }
+        self.skip();
+        Cow::Borrowed("")
+    }
+
+    /// A whole number (0 for one with a fraction).
+    pub fn integer(&mut self) -> i64 {
+        match self.peek() {
+            b'-' | b'0'..=b'9' => {
+                let token = self.token();
+                match token.parse() {
+                    Ok(number) => number,
+                    Err(_) => self.float(token).as_i64().unwrap_or(0),
+                }
+            }
+            _ => {
+                self.skip();
+                0
+            }
+        }
+    }
+
+    pub fn boolean(&mut self) -> bool {
+        self.peek();
+        let yes = self.rest.starts_with("true");
+        self.skip();
+        yes
+    }
+
+    /// Any value, with all that is in it (at most 64 levels).
+    pub fn value(&mut self) -> Json {
+        self.value_at(0)
+    }
+
+    fn value_at(&mut self, depth: u32) -> Json {
+        match self.peek() {
+            b'"' => Json::String(self.string().into_owned()),
+            b'{' if depth < 64 => {
+                let mut fields = Vec::new();
+                self.object(|key, r| fields.push((key.to_owned(), r.value_at(depth + 1))));
+                Json::Object(fields)
+            }
+            b'[' if depth < 64 => {
+                let mut items = Vec::new();
+                self.array(|r| items.push(r.value_at(depth + 1)));
+                Json::Array(items)
+            }
+            b'-' | b'0'..=b'9' => {
+                let token = self.token();
+                self.float(token)
+            }
+            _ => self.word(),
+        }
+    }
+
+    /// Go past a value of any type. What is in it is not checked closely.
+    pub fn skip(&mut self) {
+        let mut depth = 0u32;
+        loop {
+            match self.peek() {
+                b'"' => {
+                    self.rest = &self.rest[1..];
+                    self.skip_string();
+                }
+                b'{' | b'[' => {
+                    depth += 1;
+                    self.rest = &self.rest[1..];
+                }
+                b'}' | b']' if depth > 0 => {
+                    depth -= 1;
+                    self.rest = &self.rest[1..];
+                }
+                b',' | b':' if depth > 0 => {
+                    self.rest = &self.rest[1..];
+                    continue;
+                }
+                b'-' | b'0'..=b'9' => {
+                    self.token();
+                }
+                _ => {
+                    self.word();
+                }
+            }
+            if depth == 0 || self.failed {
+                return;
+            }
+        }
+    }
+
+    fn skip_string(&mut self) {
+        loop {
+            let plain = run(self.rest, |b| b == b'"' || b == b'\\');
+            let rest = &self.rest[plain..];
+            if let Some(rest) = rest.strip_prefix('"') {
+                self.rest = rest;
+                return;
+            }
+            // What is behind a backslash can be a quote.
+            match rest.get(2..) {
+                Some(rest) => self.rest = rest,
+                None => return self.fail(),
+            }
+        }
+    }
+
+    /// `true`, `false` or `null`.
+    fn word(&mut self) -> Json {
+        for (word, value) in [
+            ("true", Json::Bool(true)),
+            ("false", Json::Bool(false)),
+            ("null", Json::Null),
+        ] {
+            if let Some(rest) = self.rest.strip_prefix(word) {
+                self.rest = rest;
+                return value;
+            }
+        }
+        self.fail();
+        Json::Null
+    }
+
+    /// The characters of a number.
+    fn token(&mut self) -> &'a str {
+        let end = run(self.rest, |b| {
+            !matches!(b, b'-' | b'+' | b'.' | b'e' | b'E' | b'0'..=b'9')
+        });
+        let (token, rest) = self.rest.split_at(end);
+        self.rest = rest;
+        token
+    }
+
+    fn float(&mut self, token: &str) -> Json {
+        if let Ok(number) = token.parse() {
+            return Json::Number(number);
+        }
+        self.fail();
+        Json::Null
+    }
+
+    /// The rest of a string, behind its first quote.
+    fn string_after_quote(&mut self) -> Cow<'a, str> {
+        let text = self.rest;
+        let special = |b: u8| b == b'"' || b == b'\\';
+        let end = run(text, special);
+        if text.as_bytes().get(end) == Some(&b'"') {
+            self.rest = &text[end + 1..];
+            return Cow::Borrowed(&text[..end]);
+        }
+        // Not for all of `text`: that is the rest of the document, and there can
+        // be many strings in it.
+        let mut out = String::with_capacity(end + 16);
+        // From `start` on, nothing is copied yet; from `at` on, nothing seen.
+        let (mut start, mut at) = (0, 0);
+        loop {
+            at += run(&text[at..], special);
+            if start < at {
+                out.push_str(&text[start..at]);
+            }
+            let Some(&code) = text.as_bytes().get(at + 1) else {
+                // The last byte: the end of the string, or half of an escape.
+                if text.as_bytes().get(at) == Some(&b'"') {
+                    self.rest = "";
+                    return Cow::Owned(out);
+                }
+                break;
+            };
+            if text.as_bytes()[at] == b'"' {
+                self.rest = &text[at + 1..];
+                return Cow::Owned(out);
+            }
+            if self.escapes_left == 0 {
+                break;
+            }
+            self.escapes_left -= 1;
+            start = at + 2;
+            match code {
+                // It stands for itself: copied with what follows.
+                b'"' | b'\\' => start = at + 1,
+                b'n' => out.push('\n'),
+                _ if code.is_ascii() => {
+                    self.rest = &text[start..];
+                    let Some(c) = self.escape(code) else { break };
+                    out.push(c);
+                    start = text.len() - self.rest.len();
+                    at = start;
+                    continue;
+                }
+                _ => break,
+            }
+            at += 2;
+        }
+        self.fail();
+        Cow::Borrowed("")
+    }
+
+    /// The escapes that are less common, in a function of their own: what is
+    /// in the loop above costs fuel even when it is not used.
+    #[inline(never)]
+    fn escape(&mut self, code: u8) -> Option<char> {
+        match code {
+            b't' => Some('\t'),
+            b'r' => Some('\r'),
+            b'b' => Some('\u{8}'),
+            b'f' => Some('\u{c}'),
+            b'/' => Some('/'),
+            b'u' => self.unicode(),
             _ => None,
         }
     }
 
-    fn nested(&mut self, f: impl FnOnce(&mut Self) -> Option<Json>) -> Option<Json> {
-        self.depth += 1;
-        if self.depth > 64 {
-            return None;
-        }
-        let v = f(self);
-        self.depth -= 1;
-        v
-    }
-
-    fn object(&mut self) -> Option<Json> {
-        self.i += 1;
-        let mut fields = Vec::new();
-        if self.eat(b'}') {
-            return Some(Json::Object(fields));
-        }
-        loop {
-            self.ws();
-            if self.s.get(self.i) != Some(&b'"') {
-                return None;
+    fn unicode(&mut self) -> Option<char> {
+        let first = self.hex4()?;
+        let mut code = first;
+        if (0xD800..0xDC00).contains(&first) {
+            if let Some(rest) = self.rest.strip_prefix("\\u") {
+                self.rest = rest;
+                self.escapes_left = self.escapes_left.checked_sub(1)?;
+                let low = self.hex4().filter(|c| (0xDC00..0xE000).contains(c))?;
+                code = 0x10000 + ((first - 0xD800) << 10) + (low - 0xDC00);
             }
-            let key = self.string()?;
-            if !self.eat(b':') {
-                return None;
-            }
-            let value = self.value()?;
-            fields.push((key, value));
-            if self.eat(b',') {
-                continue;
-            }
-            return self.eat(b'}').then_some(Json::Object(fields));
         }
-    }
-
-    fn array(&mut self) -> Option<Json> {
-        self.i += 1;
-        let mut items = Vec::new();
-        if self.eat(b']') {
-            return Some(Json::Array(items));
-        }
-        loop {
-            items.push(self.value()?);
-            if self.eat(b',') {
-                continue;
-            }
-            return self.eat(b']').then_some(Json::Array(items));
-        }
-    }
-
-    fn number(&mut self) -> Option<Json> {
-        let start = self.i;
-        while self.i < self.s.len()
-            && matches!(
-                self.s[self.i],
-                b'-' | b'+' | b'.' | b'e' | b'E' | b'0'..=b'9'
-            )
-        {
-            self.i += 1;
-        }
-        std::str::from_utf8(&self.s[start..self.i])
-            .ok()?
-            .parse()
-            .ok()
-            .map(Json::Number)
+        Some(char::from_u32(code).unwrap_or('\u{fffd}'))
     }
 
     fn hex4(&mut self) -> Option<u32> {
-        let digits = self.s.get(self.i..self.i + 4)?;
-        self.i += 4;
-        u32::from_str_radix(std::str::from_utf8(digits).ok()?, 16).ok()
-    }
-
-    fn string(&mut self) -> Option<String> {
-        self.i += 1;
-        let mut out = Vec::new();
-        loop {
-            // Fast path: copy a run of plain bytes in one go. wasmi charges
-            // fuel per structured block, so the escape handling lives in its
-            // own (non-inlined) function instead of inside this hot loop.
-            let start = self.i;
-            let rest = self.s.get(start..)?;
-            let run = rest.iter().position(|&b| b == b'"' || b == b'\\')?;
-            out.extend_from_slice(&rest[..run]);
-            self.i = start + run;
-            if self.s[self.i] == b'"' {
-                self.i += 1;
-                return String::from_utf8(out).ok();
-            }
-            self.escape(&mut out)?;
+        let (digits, rest) = (self.rest.get(..4)?, self.rest.get(4..)?);
+        self.rest = rest;
+        let mut code = 0;
+        for byte in digits.bytes() {
+            // Not `from_str_radix`: it takes more fuel, and a sign.
+            let digit = match byte {
+                b'0'..=b'9' => byte - b'0',
+                b'a'..=b'f' => byte - b'a' + 10,
+                b'A'..=b'F' => byte - b'A' + 10,
+                _ => return None,
+            };
+            code = code * 16 + u32::from(digit);
         }
-    }
-
-    #[inline(never)]
-    fn escape(&mut self, out: &mut Vec<u8>) -> Option<()> {
-        self.i += 1; // the backslash
-        let e = *self.s.get(self.i)?;
-        self.i += 1;
-        let c = match e {
-            b'"' => '"',
-            b'\\' => '\\',
-            b'/' => '/',
-            b'b' => '\u{8}',
-            b'f' => '\u{c}',
-            b'n' => '\n',
-            b'r' => '\r',
-            b't' => '\t',
-            b'u' => {
-                let hi = self.hex4()?;
-                let code = if (0xD800..0xDC00).contains(&hi)
-                    && self.s.get(self.i..self.i + 2) == Some(b"\\u")
-                {
-                    self.i += 2;
-                    let lo = self.hex4()?;
-                    if !(0xDC00..0xE000).contains(&lo) {
-                        return None;
-                    }
-                    0x10000 + ((hi - 0xD800) << 10) + (lo - 0xDC00)
-                } else {
-                    hi
-                };
-                char::from_u32(code).unwrap_or('\u{fffd}')
-            }
-            _ => return None,
-        };
-        let mut buf = [0u8; 4];
-        out.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
-        Some(())
+        Some(code)
     }
 }
 
@@ -452,8 +672,151 @@ mod tests {
             r#""\x""#,
             "nul",
             "{} x",
+            "[1,]",
+            "[1}",
+            "-",
+            "1.2.3",
+            r#""\"#,
+            r#""\u12"#,
+            r#""\u+123""#,
+            r#""\ud83d\u0041""#,
+            r#""\ü""#,
+            "\0",
         ] {
             assert!(Json::parse(bad).is_none(), "{bad}");
+            // `skip` lets some of these through, but it has to come to an end.
+            Reader::new(bad).skip();
+            let mut reader = Reader::new(bad);
+            reader.object(|_, r| r.array(|r| r.object(|_, r| r.skip())));
+        }
+    }
+
+    #[test]
+    fn a_reader_stops_at_an_error() {
+        for bad in [
+            "",
+            "{",
+            r#"{"a"}"#,
+            r#"{"a":1,}"#,
+            r#"{"a":"\x"}"#,
+            "{a:1}",
+            r#"{"a":"b"#,
+        ] {
+            let mut reader = Reader::new(bad);
+            reader.object(|_, r| drop(r.string()));
+            assert!(!reader.is_ok(), "{bad}");
+            assert_eq!((reader.string(), reader.integer()), ("".into(), 0));
+        }
+    }
+
+    #[test]
+    fn nesting_has_a_limit() {
+        let nested = |n| "[".repeat(n) + &"]".repeat(n);
+        assert!(Json::parse(&nested(64)).is_some());
+        assert!(Json::parse(&nested(65)).is_none());
+        let deep = nested(100_000);
+        let mut reader = Reader::new(&deep);
+        reader.skip();
+        assert!(reader.finish());
+    }
+
+    #[test]
+    fn strings() {
+        for text in [
+            "",
+            "a",
+            "\"ü\\\n\r\t\u{1}\u{8}\u{c}é\"",
+            "\\u0041",
+            "😀/\u{7f}",
+        ] {
+            assert_eq!(Json::parse(&quote(text)), Some(text.into()));
+        }
+        assert_eq!(quote("\u{1f}\u{7f}\r\té"), "\"\\u001f\u{7f}\\r\\té\"");
+        // Half of a pair is not an error, as before.
+        assert_eq!(
+            Json::parse(r#""\ud83d!\udc00\/\b\f""#),
+            Some("\u{fffd}!\u{fffd}/\u{8}\u{c}".into())
+        );
+    }
+
+    #[test]
+    fn a_reader_takes_what_it_is_asked_for() {
+        let text = r#" { "a" : [1, -2.5e+3, "x", {"b": null}], "s\u0061": "\"}",
+            "n": -12, "f": 1.5, "e": 2e3, "big": 9007199254740993, "t": true, "no": "true",
+            "o": {"k": [true, false]}, "plain": "end" } "#;
+        let mut found = Vec::new();
+        let mut reader = Reader::new(text);
+        reader.object(|key, r| match key {
+            "n" | "f" | "e" | "big" => found.push(format!("{key}={}", r.integer())),
+            "t" | "no" => found.push(format!("{key}={}", r.boolean())),
+            "o" => found.push(format!("{key}={}", r.value().to_json())),
+            "plain" => assert!(matches!(r.string(), Cow::Borrowed("end"))),
+            "sa" => found.push(format!("{key}={}", r.string())),
+            _ => r.skip(),
+        });
+        assert!(reader.finish());
+        assert_eq!(
+            found,
+            [
+                "sa=\"}",
+                "n=-12",
+                "f=0",
+                "e=2000",
+                "big=9007199254740993",
+                "t=true",
+                "no=false",
+                r#"o={"k":[true,false]}"#
+            ]
+        );
+
+        // Another type is as good as nothing, and the next value is right.
+        let mut reader = Reader::new(r#"[{"a": 1}, "x", [2], 3]"#);
+        let mut seen = 0;
+        reader.array(|r| {
+            seen += 1;
+            match seen {
+                1 => assert_eq!(r.string(), ""),
+                2 => r.object(|_, _| unreachable!()),
+                3 => assert_eq!(r.integer(), 0),
+                _ => assert_eq!(r.integer(), 3),
+            }
+        });
+        assert!(reader.finish());
+        assert_eq!(seen, 4);
+    }
+
+    #[test]
+    fn escapes_can_be_limited() {
+        let text = r#"["\n\u0041", "\"\\"]"#;
+        // Two escapes for one character.
+        let pair = r#"["\ud83d\ude00"]"#;
+        for (text, max, ok) in [
+            (text, 3, false),
+            (text, 4, true),
+            (pair, 1, false),
+            (pair, 2, true),
+        ] {
+            let mut reader = Reader::new(text).max_escapes(max);
+            reader.array(|r| drop(r.string()));
+            assert_eq!(reader.finish(), ok, "{text} with {max}");
+        }
+        let mut reader = Reader::new(text).max_escapes(0);
+        reader.skip();
+        assert!(reader.finish());
+    }
+
+    #[test]
+    fn short_strings_take_little_memory() {
+        let text = format!("[{}0]", r#""a\n","#.repeat(5000));
+        let Some(Json::Array(items)) = Json::parse(&text) else {
+            panic!("not an array");
+        };
+        for item in &items[..5000] {
+            let Json::String(item) = item else {
+                panic!("not a string");
+            };
+            assert_eq!(item, "a\n");
+            assert!(item.capacity() <= 64, "{}", item.capacity());
         }
     }
 

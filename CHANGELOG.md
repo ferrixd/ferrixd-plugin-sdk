@@ -6,6 +6,34 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.4.0] — 2026-12-30
+
+The Rust SDK takes fewer of the instructions (*fuel*) that ferrixd gives a hook
+call, so plugins can work with longer texts. Plugins only have to be built
+again. The plugin ABI is still 6, and the SDKs for the other languages did not
+change.
+
+### Added
+
+- Rust: **`json::Reader`** goes through a JSON text once and copies only what
+  you ask for, instead of making a tree of everything. Meant for long texts,
+  such as answers to HTTP requests, together with `hook_raw!`.
+  `max_escapes` limits what a text from outside can cost.
+
+### Changed
+
+- Rust: writing JSON (`json::quote`, `json::push_string`, `Json::to_json`), and
+  with it `bot_say`, `bot_reply`, `bot_send` and `http_request`, takes about a
+  fourteenth of the fuel for ordinary text: 30 instead of 440 for each
+  character that the bot says.
+- Rust: `payload_text` and `hook_raw!` take about 8 instead of 196 for each
+  character, and so do `config`, `kv_get_string` and the queries.
+- Rust: `Json::parse` takes about a tenth less.
+
+### Fixed
+
+- Rust: `Json::parse` refuses an escape with a sign, such as `\u+123`.
+
 ## [1.3.0] — 2026-12-29
 
 Support for plugin ABI 6, which ferrixd 1.17.0 introduces: bots with commands,
@@ -136,7 +164,8 @@ scenario that every SDK's demo plugin passes.
 - Targets ferrixd plugin ABI 4, which ferrixd has provided since 1.4.0;
   written and tested against the ABI reference of ferrixd 1.8.0.
 
-[Unreleased]: https://github.com/ferrixd/ferrixd-plugin-sdk/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/ferrixd/ferrixd-plugin-sdk/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/ferrixd/ferrixd-plugin-sdk/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/ferrixd/ferrixd-plugin-sdk/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/ferrixd/ferrixd-plugin-sdk/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/ferrixd/ferrixd-plugin-sdk/compare/v1.0.0...v1.1.0

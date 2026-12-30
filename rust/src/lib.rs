@@ -267,7 +267,7 @@ pub unsafe fn payload_bytes<'a>(ptr: i32, len: i32) -> &'a [u8] {
 #[must_use]
 pub unsafe fn payload_text(ptr: i32, len: i32) -> String {
     // SAFETY: forwarded.
-    String::from_utf8_lossy(unsafe { payload_bytes(ptr, len) }).into_owned()
+    lossy(unsafe { payload_bytes(ptr, len) })
 }
 
 /// The payload of the current hook call parsed as JSON (`Json::Null` if malformed).
@@ -350,8 +350,17 @@ fn query(call: impl Fn(*mut u8, i32) -> i32) -> Option<Vec<u8>> {
     None
 }
 
+/// `from_utf8_lossy` looks at every character by itself; `from_utf8` does not,
+/// and the host only sends valid text.
+fn lossy(bytes: &[u8]) -> String {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => text.to_owned(),
+        Err(_) => String::from_utf8_lossy(bytes).into_owned(),
+    }
+}
+
 fn query_string(call: impl Fn(*mut u8, i32) -> i32) -> Option<String> {
-    query(call).map(|b| String::from_utf8_lossy(&b).into_owned())
+    query(call).map(|b| lossy(&b))
 }
 
 fn query_json(call: impl Fn(*mut u8, i32) -> i32) -> Option<Json> {
@@ -409,7 +418,7 @@ pub fn kv_get(key: &str) -> Option<Vec<u8>> {
 /// Read a value as (lossy) UTF-8.
 #[must_use]
 pub fn kv_get_string(key: &str) -> Option<String> {
-    kv_get(key).map(|b| String::from_utf8_lossy(&b).into_owned())
+    kv_get(key).map(|b| lossy(&b))
 }
 
 /// Store a value (empty deletes). `false` when a bound was exceeded
@@ -592,30 +601,42 @@ pub struct HttpRequest<'a> {
     pub body: &'a str,
 }
 
+impl HttpRequest<'_> {
+    /// Without a [`Json`] in between: a body can be long.
+    fn to_json(&self) -> String {
+        let method = if self.method.is_empty() {
+            "GET"
+        } else {
+            self.method
+        };
+        let mut out = String::with_capacity(self.url.len() + self.body.len() + 256);
+        out.push_str(r#"{"method":"#);
+        json::push_string(&mut out, method);
+        out.push_str(r#","url":"#);
+        json::push_string(&mut out, self.url);
+        out.push_str(r#","headers":{"#);
+        for (i, (name, value)) in self.headers.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            json::push_string(&mut out, name);
+            out.push(':');
+            json::push_string(&mut out, value);
+        }
+        out.push_str(r#"},"body":"#);
+        json::push_string(&mut out, self.body);
+        out.push('}');
+        out
+    }
+}
+
 /// Queue an HTTP request; returns its id.
 ///
 /// # Errors
 ///
 /// See [`HttpError`].
 pub fn http_request(req: &HttpRequest<'_>) -> Result<i32, HttpError> {
-    let headers = Json::Object(
-        req.headers
-            .iter()
-            .map(|(k, v)| ((*k).to_owned(), Json::from(*v)))
-            .collect(),
-    );
-    let method = if req.method.is_empty() {
-        "GET"
-    } else {
-        req.method
-    };
-    let json = json::object([
-        ("method", method.into()),
-        ("url", req.url.into()),
-        ("headers", headers),
-        ("body", req.body.into()),
-    ])
-    .to_json();
+    let json = req.to_json();
     // SAFETY: as above.
     match unsafe { raw::http_request(json.as_ptr(), len(json.as_bytes())) } {
         id if id > 0 => Ok(id),
@@ -736,20 +757,30 @@ impl<'a> BotReply<'a> {
     }
 
     fn to_json(&self) -> String {
-        let mut fields = vec![
-            ("target".to_owned(), self.target.into()),
-            ("text".to_owned(), self.text.into()),
-            ("reply_to".to_owned(), self.reply_to.into()),
-            ("notice".to_owned(), self.notice.into()),
-        ];
+        let mut out = String::with_capacity(self.text.len() + 128);
+        out.push_str(r#"{"target":"#);
+        json::push_string(&mut out, self.target);
+        out.push_str(r#","text":"#);
+        json::push_string(&mut out, self.text);
+        out.push_str(r#","reply_to":"#);
+        match self.reply_to {
+            Some(id) => json::push_string(&mut out, id),
+            None => out.push_str("null"),
+        }
+        out.push_str(r#","notice":"#);
+        out.push_str(if self.notice { "true" } else { "false" });
         if let Some(channel) = self.channel_context {
-            fields.push(("channel_context".to_owned(), channel.into()));
+            out.push_str(r#","channel_context":"#);
+            json::push_string(&mut out, channel);
         }
         if let Some(id) = self.workflow {
-            fields.push(("workflow".to_owned(), id.into()));
-            fields.push(("failed".to_owned(), self.failed.into()));
+            out.push_str(r#","workflow":"#);
+            json::push_string(&mut out, id);
+            out.push_str(r#","failed":"#);
+            out.push_str(if self.failed { "true" } else { "false" });
         }
-        Json::Object(fields.into_iter().collect()).to_json()
+        out.push('}');
+        out
     }
 }
 
@@ -818,6 +849,34 @@ mod tests {
                 .to_json(),
             r##"{"target":"bob","text":"hi","reply_to":null,"notice":true,"channel_context":"#a","workflow":"w","failed":true}"##
         );
+    }
+
+    #[test]
+    fn requests() {
+        let request = HttpRequest {
+            url: "https://a/\"",
+            headers: &[("A", "1"), ("B", "\\")],
+            body: "{\"x\":\n1}",
+            ..HttpRequest::default()
+        };
+        assert_eq!(
+            request.to_json(),
+            r#"{"method":"GET","url":"https://a/\"","headers":{"A":"1","B":"\\"},"body":"{\"x\":\n1}"}"#
+        );
+        assert_eq!(
+            HttpRequest {
+                method: "PUT",
+                ..HttpRequest::default()
+            }
+            .to_json(),
+            r#"{"method":"PUT","url":"","headers":{},"body":""}"#
+        );
+    }
+
+    #[test]
+    fn broken_text_is_repaired() {
+        assert_eq!(lossy("é".as_bytes()), "é");
+        assert_eq!(lossy(b"a\xffb"), "a\u{fffd}b");
     }
 
     #[test]

@@ -16,6 +16,11 @@ fx::hook!(ferrix_on_message_v2, |ev| {
 });
 ```
 
+`hook!` makes a tree (`Json`) of the event. For long texts, such as the answer
+to an HTTP request, `hook_raw!` with `json::Reader` takes far less of the five
+million instructions that a call may have: it goes through the text once and
+copies only the fields you ask for.
+
 Build with `crate-type = ["cdylib"]` for `wasm32-unknown-unknown`:
 
 ```sh
