@@ -548,7 +548,9 @@ impl<'a> Reader<'a> {
             self.rest = &text[end + 1..];
             return Cow::Borrowed(&text[..end]);
         }
-        let mut out = String::with_capacity(text.len().min(4096));
+        // Not for all of `text`: that is the rest of the document, and there can
+        // be many strings in it.
+        let mut out = String::with_capacity(end + 16);
         // From `start` on, nothing is copied yet; from `at` on, nothing seen.
         let (mut start, mut at) = (0, 0);
         loop {
@@ -614,6 +616,7 @@ impl<'a> Reader<'a> {
         if (0xD800..0xDC00).contains(&first) {
             if let Some(rest) = self.rest.strip_prefix("\\u") {
                 self.rest = rest;
+                self.escapes_left = self.escapes_left.checked_sub(1)?;
                 let low = self.hex4().filter(|c| (0xDC00..0xE000).contains(c))?;
                 code = 0x10000 + ((first - 0xD800) << 10) + (low - 0xDC00);
             }
@@ -785,14 +788,36 @@ mod tests {
     #[test]
     fn escapes_can_be_limited() {
         let text = r#"["\n\u0041", "\"\\"]"#;
-        for (max, ok) in [(3, false), (4, true)] {
+        // Two escapes for one character.
+        let pair = r#"["\ud83d\ude00"]"#;
+        for (text, max, ok) in [
+            (text, 3, false),
+            (text, 4, true),
+            (pair, 1, false),
+            (pair, 2, true),
+        ] {
             let mut reader = Reader::new(text).max_escapes(max);
             reader.array(|r| drop(r.string()));
-            assert_eq!(reader.finish(), ok);
+            assert_eq!(reader.finish(), ok, "{text} with {max}");
         }
         let mut reader = Reader::new(text).max_escapes(0);
         reader.skip();
         assert!(reader.finish());
+    }
+
+    #[test]
+    fn short_strings_take_little_memory() {
+        let text = format!("[{}0]", r#""a\n","#.repeat(5000));
+        let Some(Json::Array(items)) = Json::parse(&text) else {
+            panic!("not an array");
+        };
+        for item in &items[..5000] {
+            let Json::String(item) = item else {
+                panic!("not a string");
+            };
+            assert_eq!(item, "a\n");
+            assert!(item.capacity() <= 64, "{}", item.capacity());
+        }
     }
 
     #[test]
