@@ -11,7 +11,7 @@ plugin passes the same 86-check conformance scenario.
 
 | Language | SDK | Toolchain (tested) | Demo max fuel¹ | Notes |
 |----------|-----|--------------------|---------------:|-------|
-| Rust | `rust/` (crate `ferrixd-plugin`) | rustc ≥ 1.85, `wasm32-unknown-unknown` | 0.36 M | `hook!` macro, `Json` view, typed wrappers |
+| Rust | `rust/` (crate `ferrixd-plugin`) | rustc ≥ 1.85, `wasm32-unknown-unknown` | 0.33 M | `hook!` macro, `Json` view, `Reader` for long texts, typed wrappers |
 | C | `c/ferrix.h` (single header) | clang ≥ 15 + wasm-ld | 0.67 M | no libc; zero-copy JSON reader |
 | C++ | `c/ferrix.hpp` | clang++ (C++17, no exceptions/RTTI) | 0.68 M | header-only wrapper over `ferrix.h` |
 | Zig | `zig/ferrix.zig` | Zig 0.17 | 0.75 M | per-call arena allocator |
